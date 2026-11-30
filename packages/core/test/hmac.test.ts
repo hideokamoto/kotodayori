@@ -39,8 +39,12 @@ describe('hmac helpers', () => {
     const large = new Uint8Array(1_048_576);
     large[0] = 1;
     large[large.length - 1] = 2;
-    expect(base64ToBytes(bytesToBase64(large))).toEqual(large);
-  });
+    const encoded = bytesToBase64(large);
+    expect(encoded).toBe(Buffer.from(large).toString('base64'));
+    const decoded = base64ToBytes(encoded);
+    expect(decoded).not.toBeNull();
+    expect(Buffer.compare(decoded!, large)).toBe(0);
+  }, 1_000);
 
   it('decodes a byte payload as UTF-8 text and returns a string payload unchanged', () => {
     expect(payloadToText('already text')).toBe('already text');
