@@ -9,18 +9,22 @@ import { generateHonoProject } from './generators/hono.js';
 import { generateExpressProject } from './generators/express.js';
 import { generateLambdaProject } from './generators/lambda.js';
 import { generateEventBridgeProject } from './generators/eventbridge.js';
+import { generateWorkersProject } from './generators/workers.js';
 import { logger } from './utils/logger.js';
 import { pathExists, isEmpty, copyAgentSkill } from './utils/files.js';
 
 async function main() {
-  console.log();
-  console.log(pc.bold(pc.cyan('create-kotodayori')));
-  console.log(pc.dim('Scaffolding tool for Kotodayori webhook handlers'));
-  console.log();
-
   try {
     // Parse CLI arguments
     const cliOptions = parseCli();
+    if (cliOptions.exitEarly) {
+      return;
+    }
+
+    console.log();
+    console.log(pc.bold(pc.cyan('create-kotodayori')));
+    console.log(pc.dim('Scaffolding tool for Kotodayori webhook handlers'));
+    console.log();
 
     // Get full configuration (prompting for missing values)
     const configInput: Partial<ProjectConfig> = {};
@@ -77,6 +81,14 @@ async function main() {
         break;
       case 'eventbridge':
         await generateEventBridgeProject({
+          projectName: config.projectName,
+          targetDir,
+          packageManager: config.packageManager,
+          shouldInstall: config.shouldInstall,
+        });
+        break;
+      case 'workers':
+        await generateWorkersProject({
           projectName: config.projectName,
           targetDir,
           packageManager: config.packageManager,

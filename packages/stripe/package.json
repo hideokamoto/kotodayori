@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/stripe",
-  "version": "1.2.0",
+  "version": "2.0.1",
   "description": "Stripe-specific type definitions and utilities",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -13,7 +13,7 @@
         "default": "./dist/index.js"
       },
       "require": {
-        "types": "./dist/index.d.ts",
+        "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
     }
@@ -24,21 +24,21 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "check-events": "tsx scripts/check-events.ts"
   },
   "dependencies": {
     "@kotodayori/core": "workspace:^"
   },
   "devDependencies": {
-    "stripe": "^22.0.0",
+    "stripe": "^23.0.0",
     "tsup": "^8.5.1",
-    "tsx": "^4.22.4",
-    "typescript": "^6.0.0",
-    "vitest": "^4.1.8"
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
-    "stripe": ">=17.0.0"
+    "stripe": ">=23.0.0"
   },
   "keywords": [
     "stripe",
@@ -46,14 +46,19 @@
     "router",
     "typescript"
   ],
+  "author": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hideokamoto/stripe-webhook-router"
+    "url": "git+https://github.com/hideokamoto/kotodayori.git",
+    "directory": "packages/stripe"
   },
-  "homepage": "https://github.com/hideokamoto/stripe-webhook-router#readme",
-  "bugs": "https://github.com/hideokamoto/stripe-webhook-router/issues"
+  "homepage": "https://github.com/hideokamoto/kotodayori#readme",
+  "bugs": "https://github.com/hideokamoto/kotodayori/issues"
 }

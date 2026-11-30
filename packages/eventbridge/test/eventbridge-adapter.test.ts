@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { EventBridgeEvent, Context } from 'aws-lambda';
 import { eventBridgeAdapter } from '../src/index.js';
-import { WebhookRouter } from '@kotodayori/core';
+import { WebhookRouter, type WebhookEvent } from '@kotodayori/core';
 
 describe('eventBridgeAdapter', () => {
   let mockContext: Context;
@@ -84,7 +84,7 @@ describe('eventBridgeAdapter', () => {
 
     await lambdaHandler(event, mockContext);
 
-    expect(handler).toHaveBeenCalledWith(stripeEvent);
+    expect(handler).toHaveBeenCalledWith(stripeEvent, expect.objectContaining({ context: mockContext }));
   });
 
   it('should not call handlers for non-matching events', async () => {
@@ -273,9 +273,190 @@ describe('eventBridgeAdapter', () => {
         detail: null,
       };
 
-      // With null detail, dispatch throws because it cannot read event.type
-      await expect(lambdaHandler(event, mockContext)).rejects.toThrow();
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: must be an object'
+      );
       expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('should reject a non-object detail', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event = {
+        version: '0',
+        id: 'evt_string_detail',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: 'not-an-object',
+      } as unknown as EventBridgeEvent<string, unknown>;
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: must be an object'
+      );
+    });
+
+    it('should reject detail missing a string id', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_bad_id',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { type: 'test.event', data: { object: {} } },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "id" field'
+      );
+    });
+
+    it('should reject detail whose id is not a string', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_numeric_id',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 12345, type: 'test.event', data: { object: {} } },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "id" field'
+      );
+    });
+
+    it('should reject detail whose id is an empty string', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_empty_id',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: '', type: 'test.event', data: { object: {} } },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "id" field'
+      );
+    });
+
+    it('should reject detail missing a string type', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_bad_type',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 'evt_bad_type', data: { object: {} } },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "type" field'
+      );
+    });
+
+    it('should reject detail whose type is not a string', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_non_string_type',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 'evt_non_string_type', type: 99, data: { object: {} } },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "type" field'
+      );
+    });
+
+    it('should reject detail with null data', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_bad_data',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 'evt_bad_data', type: 'test.event', data: null },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "data" field'
+      );
+    });
+
+    it('should reject detail whose data is not an object', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_string_data',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 'evt_string_data', type: 'test.event', data: 'not-an-object' },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "data" field'
+      );
+    });
+
+    it('should reject detail with no data property', async () => {
+      const lambdaHandler = eventBridgeAdapter(router);
+
+      const event: EventBridgeEvent<string, unknown> = {
+        version: '0',
+        id: 'evt_no_data',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail: { id: 'evt_no_data', type: 'test.event' },
+      };
+
+      await expect(lambdaHandler(event, mockContext)).rejects.toThrow(
+        'Invalid event detail: missing or invalid "data" field'
+      );
     });
 
     it('should handle multiple handlers for the same event', async () => {
@@ -374,7 +555,7 @@ describe('eventBridgeAdapter', () => {
 
       await lambdaHandler(event, mockContext);
 
-      expect(handler).toHaveBeenCalledWith(complexDetail);
+      expect(handler).toHaveBeenCalledWith(complexDetail, expect.objectContaining({ context: mockContext }));
     });
   });
 
@@ -444,6 +625,198 @@ describe('eventBridgeAdapter', () => {
       await lambdaHandler(event, mockContext);
 
       expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('per-invocation context', () => {
+    const webhookEvent = {
+      id: 'evt_ctx',
+      type: 'payment_intent.succeeded',
+      data: { object: { id: 'pi_ctx' } },
+    };
+    const eventBridgeEvent: EventBridgeEvent<string, unknown> = {
+      version: '0',
+      id: 'eb_ctx',
+      'detail-type': 'payment_intent.succeeded',
+      source: 'stripe',
+      account: '123456789012',
+      time: '2021-01-01T00:00:00Z',
+      region: 'us-east-1',
+      resources: [],
+      detail: webhookEvent,
+    };
+
+    it('should pass { event, context } to handlers by default', async () => {
+      const handler = vi.fn().mockResolvedValue(undefined);
+      router.on('payment_intent.succeeded', handler);
+
+      await eventBridgeAdapter(router)(eventBridgeEvent, mockContext);
+
+      expect(handler).toHaveBeenCalledWith(webhookEvent, {
+        event: eventBridgeEvent,
+        context: mockContext,
+      });
+    });
+
+    it('should pass the value built by createContext(event, context) to handlers', async () => {
+      const handler = vi.fn().mockResolvedValue(undefined);
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { requestId: string }>();
+      typedRouter.on('payment_intent.succeeded', handler);
+      const createContext = vi.fn(async (_event: EventBridgeEvent<string, unknown>, context: Context) => ({
+        requestId: context.awsRequestId,
+      }));
+
+      await eventBridgeAdapter(typedRouter, { createContext })(eventBridgeEvent, mockContext);
+
+      expect(createContext).toHaveBeenCalledWith(eventBridgeEvent, mockContext);
+      expect(handler).toHaveBeenCalledWith(webhookEvent, { requestId: 'test-request-id' });
+    });
+
+    it('should call onError and rethrow when createContext throws', async () => {
+      const contextError = new Error('boom');
+      const handler = vi.fn().mockResolvedValue(undefined);
+      const onError = vi.fn();
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { requestId: string }>();
+      typedRouter.on('payment_intent.succeeded', handler);
+
+      const run = eventBridgeAdapter(typedRouter, {
+        onError,
+        createContext: () => {
+          throw contextError;
+        },
+      });
+
+      await expect(run(eventBridgeEvent, mockContext)).rejects.toBe(contextError);
+      expect(handler).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(contextError, webhookEvent);
+    });
+  });
+
+  describe('detail shape and onError', () => {
+    function bridgeEvent(detail: unknown): EventBridgeEvent<string, unknown> {
+      return {
+        version: '0',
+        id: 'evt_bridge',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail,
+      };
+    }
+
+    const validDetail = {
+      id: 'evt_ok',
+      type: 'payment_intent.succeeded',
+      data: { object: { id: 'pi_ok' } },
+    };
+
+    it('should reject structural failures without calling onError', async () => {
+      const onError = vi.fn();
+      const handler = vi.fn();
+      router.on('test.event', handler);
+      const lambdaHandler = eventBridgeAdapter(router, { onError });
+      const details = [
+        { type: 'test.event', data: { object: {} } },
+        { id: 'evt_bad_type', data: { object: {} } },
+        { id: 'evt_bad_type', type: 99, data: { object: {} } },
+        { id: 'evt_null_data', type: 'test.event', data: null },
+        { id: 'evt_empty_data', type: 'test.event', data: {} },
+        { id: 'evt_array_data', type: 'test.event', data: [] },
+      ];
+
+      for (const detail of details) {
+        await expect(lambdaHandler(bridgeEvent(detail), mockContext)).rejects.toThrow(
+          'Invalid event detail:'
+        );
+      }
+      expect(onError).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('should dispatch when data.object is null', async () => {
+      const handler = vi.fn().mockResolvedValue(undefined);
+      router.on('test.event', handler);
+      const detail = {
+        id: 'evt_null_object',
+        type: 'test.event',
+        data: { object: null },
+      };
+
+      await eventBridgeAdapter(router)(bridgeEvent(detail), mockContext);
+
+      expect(handler).toHaveBeenCalledWith(
+        detail,
+        expect.objectContaining({ context: mockContext })
+      );
+    });
+
+    it('should await onError when a handler fails', async () => {
+      const handlerError = new Error('Handler error');
+      router.on('payment_intent.succeeded', async () => {
+        throw handlerError;
+      });
+      let release = (): void => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const onError = vi.fn(() => gate);
+      const pending = eventBridgeAdapter(router, { onError })(bridgeEvent(validDetail), mockContext);
+      const settled = vi.fn();
+      void pending.then(settled, settled);
+
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledOnce();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(settled).not.toHaveBeenCalled();
+
+      release();
+      await expect(pending).rejects.toBe(handlerError);
+    });
+
+    it('should await onError when createContext fails', async () => {
+      const contextError = new Error('context failed');
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { requestId: string }>();
+      let release = (): void => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const onError = vi.fn(() => gate);
+      const pending = eventBridgeAdapter(typedRouter, {
+        onError,
+        createContext: () => {
+          throw contextError;
+        },
+      })(bridgeEvent(validDetail), mockContext);
+      const settled = vi.fn();
+      void pending.then(settled, settled);
+
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledOnce();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(settled).not.toHaveBeenCalled();
+
+      release();
+      await expect(pending).rejects.toBe(contextError);
+    });
+
+    it('should reject with the error thrown by async onError', async () => {
+      const onErrorFailure = new Error('onError failed');
+      router.on('payment_intent.succeeded', async () => {
+        throw new Error('Handler error');
+      });
+      const onError = vi.fn(async () => {
+        throw onErrorFailure;
+      });
+
+      await expect(
+        eventBridgeAdapter(router, { onError })(bridgeEvent(validDetail), mockContext)
+      ).rejects.toBe(onErrorFailure);
+      expect(onError).toHaveBeenCalledOnce();
     });
   });
 });

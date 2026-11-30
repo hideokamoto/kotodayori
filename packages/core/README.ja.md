@@ -62,34 +62,45 @@ await router.dispatch({
 ### カスタム Verifier を使う
 
 ```typescript
-import crypto from 'crypto';
+import type { Verifier } from '@kotodayori/core';
 
-// GitHub Webhook 用の Verifier を作成する
-function createGitHubVerifier(secret: string): Verifier {
-  return (payload, headers) => {
-    const signature = headers['x-hub-signature-256'];
-    if (!signature) {
-      throw new Error('Missing x-hub-signature-256 header');
+// Verifier for CircleCI outbound webhooks: `circleci-signature: v1=<hex HMAC-SHA256 of the raw body>`
+function createCircleCIVerifier(secret: string): Verifier {
+  return async (payload, headers) => {
+    const v1 = headers['circleci-signature']
+      ?.split(',')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('v1='))
+      ?.slice('v1='.length);
+    if (!v1 || !/^(?:[0-9a-f]{2})+$/i.test(v1)) {
+      throw new Error('Missing or malformed circleci-signature header');
     }
 
-    const hmac = crypto.createHmac('sha256', secret);
-    const digest = 'sha256=' + hmac.update(payload).digest('hex');
-
-    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(digest))) {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
+    );
+    const signature = new Uint8Array(v1.match(/../g)!.map((pair) => parseInt(pair, 16)));
+    const data = typeof payload === 'string' ? encoder.encode(payload) : new Uint8Array(payload);
+    // crypto.subtle.verify compares in constant time
+    if (!(await crypto.subtle.verify('HMAC', key, signature, data))) {
       throw new Error('Invalid signature');
     }
 
-    const body = JSON.parse(payload.toString());
-    return {
-      event: {
-        id: headers['x-github-delivery'] ?? crypto.randomUUID(),
-        type: headers['x-github-event'] ?? 'unknown',
-        data: { object: body },
-      },
-    };
+    const type = headers['circleci-event-type'];
+    if (!type) {
+      throw new Error('Missing circleci-event-type header');
+    }
+
+    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+    const body = JSON.parse(text);
+    return { event: { id: body.id, type, data: { object: body } } };
   };
 }
 ```
+
+CircleCI のイベントの型付けや、1 リクエストに複数のイベントを送るプロバイダー（LINE など）の扱いは、[カスタム Webhook ガイド](../../docs/src/content/docs/ja/guides/custom-webhooks.md) と、動かせるサンプル [`examples/custom-webhooks-demo`](../../examples/custom-webhooks-demo) を参照してください。
+
 
 ## API リファレンス
 
@@ -114,7 +125,7 @@ router.on(['order.created', 'order.updated'], async (event) => {
 
 #### `use(middleware)`
 
-イベントハンドラーの前に実行されるミドルウェアを登録します。
+イベントハンドラーの前に実行されるミドルウェアを登録します。`next()` を呼ばずに return すると、その配送は受信済みになります。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
 
 ```typescript
 router.use(async (event, next) => {
@@ -153,6 +164,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter のハンドラーは 'payment.succeeded'、'payment.failed' として利用可能になります
 ```
 
+マウントは子ルーターを参照したままです。`route()` の後に子へ追加したハンドラーとミドルウェアも動き、子が持つイベント型だけにかかります。直接のハンドラーとマウントは、登録した順に実行されます。
+
 #### `fanout(event, handlers, options)`
 
 同じイベントに対して複数のハンドラーを並列に実行します。
@@ -171,6 +184,8 @@ router.fanout('user.created', [
 **戦略:**
 - `all-or-nothing`（デフォルト）: すべてのハンドラーが成功する必要があり、失敗すると操作全体が失敗します
 - `best-effort`: 一部のハンドラーが失敗してもハンドラーの実行を続行します
+
+`all-or-nothing` は、すでに開始したハンドラーをキャンセルしません。
 
 #### `dispatch(event)`
 
@@ -203,7 +218,10 @@ interface WebhookEvent {
 イベントを処理するためのハンドラー関数の型です。
 
 ```typescript
-type EventHandler<T extends WebhookEvent> = (event: T) => Promise<void>;
+type EventHandler<T extends WebhookEvent, TContext = unknown> = (
+  event: T,
+  ...context: ContextArgs<TContext> // optional unless TContext excludes undefined
+) => Promise<void>;
 ```
 
 #### Middleware<T>
@@ -211,9 +229,10 @@ type EventHandler<T extends WebhookEvent> = (event: T) => Promise<void>;
 横断的な関心事を扱うためのミドルウェア関数の型です。
 
 ```typescript
-type Middleware<T extends WebhookEvent> = (
+type Middleware<T extends WebhookEvent, TContext = unknown> = (
   event: T,
-  next: () => Promise<void>
+  next: () => Promise<void>,
+  ...context: ContextArgs<TContext>
 ) => Promise<void>;
 ```
 
@@ -223,10 +242,83 @@ Webhook 署名を検証し、ペイロードを解析するための関数型で
 
 ```typescript
 type Verifier<T extends WebhookEvent> = (
-  payload: string | Buffer,
+  payload: string | Uint8Array,
   headers: Record<string, string | undefined>
 ) => VerifyResult<T> | Promise<VerifyResult<T>>;
 ```
+
+### カスタム Verifier の `Uint8Array` 対応（次のメジャーリリースでの破壊的変更）
+
+`Verifier` の `payload` 型は `string | Buffer` から `string | Uint8Array` に変わりました。公開型が `@types/node` に依存しなくなり、Cloudflare Workers や Deno でも型が解決できます。Node.js の `Buffer` は `Uint8Array` のサブクラスなので、Express や Lambda の実行時の動作は変わりません。自作の Verifier では次の 2 点を確認してください。
+
+1. **型注釈。** `(payload: string | Buffer, headers) => ...` と書いた関数は、引数の反変性により `Verifier` に代入できなくなります。注釈を外して `Verifier` から推論させるか、`string | Uint8Array` と書いてください。
+2. **`payload.toString()` / `payload.toString('utf8')`。** 素の `Uint8Array` に対する `toString()` は本文ではなく `"123,34,105,100"` のようなカンマ区切りの数値列を返し、`toString('utf8')` は型エラーになります。明示的にデコードしてください。
+
+```typescript
+// 変更前
+const body = JSON.parse(payload.toString());
+
+// 変更後: string・Uint8Array・Buffer のどれでも、どのランタイムでも動作します
+const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+const body = JSON.parse(text);
+```
+
+署名検証は、デコードして再シリアライズした文字列ではなく、生の `payload` に対して行ってください（Web Crypto も `node:crypto` の HMAC も `Uint8Array` を受け取れます）。`createStripeVerifier` は変更不要です。
+
+### ロガー
+
+Kotodayori が出力する診断メッセージ（`on([])` の警告やアダプターでの署名検証失敗など）は `Logger` を経由します。デフォルトでは `consoleLogger` が `console` に出力します。任意のロガーを渡すと出力先を差し替えられます。
+
+```typescript
+import { WebhookRouter, silentLogger, type Logger } from '@kotodayori/core';
+import { Logger as PowertoolsLogger } from '@aws-lambda-powertools/logger';
+
+// `warn` と `error` メソッドを持つオブジェクトなら注入できます
+const logger: Logger = new PowertoolsLogger({ serviceName: 'webhook' });
+
+const router = new WebhookRouter({ logger });
+
+// アダプターと @kotodayori/zod も同じオプションを受け付けます
+// lambdaAdapter(router, { verifier, logger });
+
+// 診断メッセージを完全に無効化する
+const quietRouter = new WebhookRouter({ logger: silentLogger });
+```
+
+```typescript
+interface Logger {
+  debug?(message: string, ...args: unknown[]): void;
+  info?(message: string, ...args: unknown[]): void;
+  warn(message: string, ...args: unknown[]): void;
+  error(message: string, ...args: unknown[]): void;
+}
+```
+
+### dispatch ごとのコンテキスト
+
+`dispatch(event, context)` は省略可能な第 2 引数を受け取り、すべてのハンドラー（第 2 引数）、
+`fanout()` のハンドラー、ミドルウェア（第 3 引数）に転送します。Cloudflare Workers の
+バインディングのように、リクエストごとにしか存在しない値を、ルーターをモジュールスコープに
+置いたまま渡すために使います。型はルーターの第 2 型引数で指定します。
+
+```typescript
+interface AppContext {
+  db: D1Database;
+}
+
+const router = new WebhookRouter<MyEventMap, AppContext>();
+
+router.on('order.paid', async (event, { db }) => {
+  await db.prepare('INSERT INTO orders (id) VALUES (?)').bind(event.data.object.id).run();
+});
+
+await router.dispatch(event, { db: env.DB }); // 型を指定した場合、コンテキストは必須
+```
+
+コンテキストの型を指定しない場合（既定は `unknown`）は、従来どおり `dispatch(event)` で
+呼び出せ、ハンドラーは event だけを受け取ります。各フレームワークアダプターは既定で
+リクエストのオブジェクト（Hono の `c`、Express の `req`、Lambda / EventBridge の
+`{ event, context }`）を渡し、`createContext` オプションで独自のコンテキストを組み立てることもできます。
 
 ## 応用的な使い方
 
@@ -374,13 +466,13 @@ import { WebhookRouter } from '@kotodayori/core';
 import { honoAdapter } from '@kotodayori/hono';
 
 const router = new WebhookRouter();
-router.on('my.event', async (event) => {
-  console.log('Event received');
+router.on('workflow-completed', async (event) => {
+  console.log('Workflow completed', event.id);
 });
 
 const app = new Hono();
 app.post('/webhook', honoAdapter(router, {
-  verifier: createGitHubVerifier(process.env.GITHUB_WEBHOOK_SECRET!),
+  verifier: createCircleCIVerifier(process.env.CIRCLECI_WEBHOOK_SECRET!),
 }));
 ```
 

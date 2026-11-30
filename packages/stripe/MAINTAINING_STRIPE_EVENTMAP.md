@@ -16,10 +16,10 @@ pnpm run check-events
 
 This script attempts to:
 1. Extract event names from our `StripeEventMap`
-2. Find event types exported by the Stripe SDK
+2. Read quoted event names from the Stripe SDK `Type` union in `Events.d.ts` (legacy SDKs use `EventTypes.d.ts`)
 3. Compare the two lists
 
-**Note:** The script uses heuristics to convert PascalCase type names to dot.notation event names, so it may produce false positives.
+**Note:** False positives may still appear for events listed in `check-events-exceptions.json`.
 
 ## Adding New Events
 
@@ -77,11 +77,11 @@ check-stripe-events:
   name: Check Stripe Events Sync
   runs-on: ubuntu-latest
   steps:
-    - uses: actions/checkout@v6
-    - uses: pnpm/action-setup@v4
+    - uses: actions/checkout@v7
+    - uses: pnpm/action-setup@v6
       with:
         version: 9.15.0
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v7
       with:
         node-version: '22'
         cache: 'pnpm'

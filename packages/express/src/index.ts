@@ -1,21 +1,50 @@
-import type { Request, Response, NextFunction } from 'express';
-import type { WebhookDispatcher, WebhookEvent, Verifier } from '@kotodayori/core';
+import express, { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
+import {
+  contextProvider,
+  handleWebhook,
+  headersFromIncomingHeaders,
+  type ContextFactory,
+  type ContextFactoryOption,
+  type Logger,
+  type WebhookDispatcher,
+  type WebhookEvent,
+  type Verifier,
+} from '@kotodayori/core';
 
 /**
  * Options for the Express adapter
  */
-export interface ExpressAdapterOptions<T extends WebhookEvent = WebhookEvent> {
+export interface ExpressAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = Request> {
   /** Webhook verifier function for signature validation and event parsing */
   verifier: Verifier<T>;
   /** Custom error handler */
   onError?: (error: Error, event: T) => Promise<void> | void;
+  /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
+  logger?: Logger;
+  /**
+   * Builds the per-request context passed to handlers as their second argument.
+   * Defaults to passing the Express `req` itself. Required when the router's context
+   * type is not satisfied by `Request`. Errors are handled like handler errors.
+   */
+  createContext?: ContextFactory<[req: Request, res: Response], TContext>;
 }
+
+/**
+ * Express adapter options for a router with context `TContext`: `createContext` is
+ * optional when `Request` already satisfies `TContext`, and required otherwise.
+ */
+export type ExpressAdapterOptionsFor<T extends WebhookEvent, TContext> = Omit<
+  ExpressAdapterOptions<T, TContext>,
+  'createContext'
+> &
+  ContextFactoryOption<Request, TContext, [req: Request, res: Response]>;
 
 /**
  * Creates an Express middleware for handling webhooks
  *
  * IMPORTANT: This adapter requires `req.body` to be a raw Buffer or string.
- * Use `express.raw({ type: 'application/json' })` middleware on your webhook route.
+ * Use {@link expressWebhook}, or `express.raw({ type: 'application/json' })` before this middleware.
+ * A parsed JSON body makes the adapter return 400. It does not call the verifier.
  *
  * @example
  * ```typescript
@@ -40,20 +69,19 @@ export interface ExpressAdapterOptions<T extends WebhookEvent = WebhookEvent> {
  */
 export function expressAdapter<
   TEvent extends WebhookEvent = WebhookEvent,
+  TContext = unknown,
 >(
-  router: WebhookDispatcher<TEvent>,
-  options: ExpressAdapterOptions<TEvent>
+  router: WebhookDispatcher<NoInfer<TEvent>, TContext>,
+  options: ExpressAdapterOptionsFor<TEvent, NoInfer<TContext>>
 ): (req: Request, res: Response, next: NextFunction) => Promise<void> {
-  const { verifier, onError } = options;
+  const { createContext } = options as ExpressAdapterOptions<TEvent, TContext>;
 
   return async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
-    // Validate request body exists and is the correct type
     if (req.body == null) {
       res.status(400).json({ error: 'Request body is required' });
       return;
     }
 
-    // Get raw body (Buffer or string)
     let rawBody: string | Buffer;
     if (Buffer.isBuffer(req.body)) {
       rawBody = req.body;
@@ -66,50 +94,42 @@ export function expressAdapter<
       return;
     }
 
-    // Convert Buffer to string if needed, then validate it's not empty or whitespace-only
-    const bodyString = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
-    if (!bodyString.trim()) {
-      res.status(400).json({ error: 'Request body cannot be empty' });
-      return;
-    }
-
-    // Collect headers for verifier
-    const headers: Record<string, string | undefined> = {};
-    for (const [key, value] of Object.entries(req.headers)) {
-      headers[key.toLowerCase()] = Array.isArray(value) ? value[0] : value;
-    }
-
-    let event: TEvent;
-
-    // Verify signature and parse event
-    try {
-      const result = await verifier(rawBody, headers);
-      event = result.event;
-    } catch (err) {
-      console.error('Webhook verification failed:', err);
-      res.status(400).json({ error: 'Verification failed' });
-      return;
-    }
-
-    // Dispatch the event
-    try {
-      await router.dispatch(event);
-      res.status(200).json({ received: true });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-
-      if (onError) {
-        try {
-          await onError(error, event);
-        } catch {
-          // Ignore errors from onError handler to preserve original error response
-        }
-      }
-
-      res.status(500).json({ error: 'Internal server error' });
+    const { status, body } = await handleWebhook(
+      router,
+      options,
+      rawBody,
+      headersFromIncomingHeaders(req.headers),
+      contextProvider(createContext, [req, res], req)
+    );
+    if (!res.headersSent) {
+      res.status(status).json(body);
     }
   };
 }
 
-// Re-export core types
+/**
+ * Returns `express.raw({ type: 'application/json' })` and {@link expressAdapter}
+ * so `app.post(path, ...expressWebhook(router, options))` keeps the raw body.
+ * `express.raw` exists in Express 4.17.0 and later, which is the peer dependency floor.
+ *
+ * @example
+ * ```typescript
+ * app.post('/webhook', ...expressWebhook(router, {
+ *   verifier: createStripeVerifier(stripe, 'whsec_...'),
+ * }));
+ * ```
+ */
+export function expressWebhook<
+  TEvent extends WebhookEvent = WebhookEvent,
+  TContext = unknown,
+>(
+  router: WebhookDispatcher<NoInfer<TEvent>, TContext>,
+  options: ExpressAdapterOptionsFor<TEvent, NoInfer<TContext>>
+): [RequestHandler, RequestHandler] {
+  return [
+    express.raw({ type: 'application/json' }),
+    expressAdapter(router, options),
+  ];
+}
+
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';

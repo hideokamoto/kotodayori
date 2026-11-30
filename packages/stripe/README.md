@@ -24,6 +24,8 @@ yarn add @kotodayori/stripe stripe
 
 **Note**: `stripe` is a peer dependency and must be installed separately.
 
+**Stripe SDK version**: `@kotodayori/stripe` requires `stripe` v23 or later (peer dependency `>=23.0.0`). Older SDKs are not supported: `createStripeVerifier()` logs a one-time warning, and projects that type-check libraries (`skipLibCheck: false`) get type errors for event types added in Stripe SDK v23.
+
 ## Features
 
 - **Complete Type Coverage**: All 253+ Stripe event types with full TypeScript support
@@ -154,6 +156,10 @@ The verifier will:
 1. Validate the webhook signature using `stripe.webhooks.constructEventAsync()`
 2. Parse the event payload
 3. Return the typed Stripe event (as a `Promise<VerifyResult<Stripe.Event>>`)
+
+**Errors:**
+- Signature mismatches, expired timestamps and malformed `Stripe-Signature` headers are rethrown unchanged as Stripe's `StripeSignatureVerificationError`.
+- Any other error from the Stripe SDK is wrapped in `StripeVerifierRuntimeError`, with the original error as `cause`. This usually points to the runtime rather than the request. For example, on StackBlitz WebContainers the Stripe SDK's Node.js build throws from `crypto.timingSafeEqual`; running Node.js with `--conditions=worker` makes the SDK load its web-standard build instead.
 
 > **Note:** The verifier is asynchronous and uses Stripe's `constructEventAsync()`.
 > This works on Node.js **and** Edge runtimes such as Cloudflare Workers and Deno
@@ -514,7 +520,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## Maintaining Event Types
 
-The event type definitions are automatically generated from the Stripe SDK. To verify they're up to date:
+The event map in `StripeEventMap` is maintained by hand. The `check-events` script compares event names in that map with the Stripe SDK. To verify they're up to date:
 
 ```bash
 cd packages/stripe
@@ -527,7 +533,7 @@ See [MAINTAINING_STRIPE_EVENTMAP.md](./MAINTAINING_STRIPE_EVENTMAP.md) for detai
 
 - Node.js >= 18
 - TypeScript >= 5.3
-- Stripe SDK >= 17.0.0
+- Stripe SDK >= 23.0.0
 
 ## Related Packages
 

@@ -2,13 +2,12 @@
 name: kotodayori-webhooks
 description: >
   Kotodayori: type-safe webhook routing (@kotodayori/core), Stripe helpers
-  (@kotodayori/stripe), adapters (hono, express, lambda, eventbridge), Zod
+  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge, workers), Zod
   (@kotodayori/zod), and create-kotodayori scaffolding. Use when implementing
   or debugging webhook routes, signature verification, Stripe event handlers,
   framework adapters, or the create-kotodayori CLI. Keywords: WebhookRouter,
-  StripeWebhookRouter, createStripeVerifier, honoAdapter, expressAdapter,
+  StripeWebhookRouter, createStripeVerifier, honoAdapter, fetchAdapter, expressAdapter,
   express.raw, create-kotodayori, kotodayori.
-user-invocable: true
 metadata:
   author: kotodayori
   version: "1.0.0"
@@ -60,7 +59,7 @@ More detail: [`skills/README.md`](https://github.com/hideokamoto/kotodayori/blob
 ## Mental model
 
 1. **Core** (`@kotodayori/core`): `WebhookRouter` dispatches typed events; middleware and grouping behave like a small Hono-style stack.
-2. **Verification**: A `Verifier` receives the **raw** payload and headers, verifies authenticity, then returns `{ event }` as `WebhookEvent`. Adapters must not parse JSON before the verifier runs.
+2. **Verification**: A `Verifier` receives the **raw** payload (`string | Uint8Array`; decode with `new TextDecoder().decode(payload)`, not `payload.toString()`) and headers, verifies authenticity, then returns `{ event }` as `WebhookEvent`. Adapters must not parse JSON before the verifier runs.
 3. **Adapters** bridge HTTP or AWS event shapes to `router.dispatch(event)` and map errors to 400 (bad signature) / 500 (handler) as documented in each package.
 
 ## Repository layout (when hacking on Kotodayori itself)
@@ -69,7 +68,7 @@ If the workspace is the **kotodayori monorepo**:
 
 - `packages/core` — router engine and shared types
 - `packages/stripe` — `StripeWebhookRouter`, `createStripeVerifier`, `StripeEventMap`
-- `packages/hono`, `packages/express`, `packages/lambda`, `packages/eventbridge` — adapters
+- `packages/hono`, `packages/fetch`, `packages/express`, `packages/lambda`, `packages/eventbridge`, Workers template (`--fw=workers`) — adapters (HTTP ones share `handleWebhook` from core)
 - `packages/zod` — runtime validation helpers (peer: `zod` v4+)
 - `packages/create-kotodayori` — `npx create-kotodayori` templates and CLI
 - `examples/sample-hono-stripe`, `examples/sample-express-stripe` — samples using `workspace:*`
@@ -79,11 +78,12 @@ If the workspace is the **kotodayori monorepo**:
 ### Raw body (Stripe and most HMAC providers)
 
 - **Hono**: use `honoAdapter`; it reads raw text from the request for verification.
+- **Web-standard `Request`** (Cloudflare Workers without Hono, Bun, Deno, Next.js App Router, React Router): use `fetchAdapter`, which returns `(request: Request) => Promise<Response>`.
 - **Express**: apply `express.raw({ type: 'application/json' })` **only** on the webhook path **before** `expressAdapter`. If the body was parsed by `express.json()`, signature verification will fail.
 
 ### TypeScript + adapters
 
-- Pass the event map generic on adapters when using Stripe: `honoAdapter<StripeEventMap>(router, { ... })` and `expressAdapter<StripeEventMap>(router, { ... })` so inference lines up with `createStripeVerifier`.
+- Do not pass `StripeEventMap` as the adapter's type argument. The adapters' generic is a single event type (`TEvent extends WebhookEvent`), not an event map, so `honoAdapter<StripeEventMap>(...)` fails with TS2344. Omit it: `honoAdapter(router, { verifier })` and `expressAdapter(router, { verifier })` infer the event type from the router and `createStripeVerifier`.
 - Prefer full Stripe event names in `router.on('customer.subscription.created', ...)` over `router.group(...)` when you need precise `event.data.object` typing (`group()` registers handlers as generic `WebhookEvent` today).
 
 ### Errors
@@ -98,7 +98,7 @@ Non-interactive usage:
 npx create-kotodayori my-app --fw=hono --pm=pnpm --skip-install
 ```
 
-Frameworks: `hono`, `express`, `lambda`, `eventbridge`.
+Frameworks: `hono`, `express`, `lambda`, `eventbridge`, `workers`.
 
 Inside the **kotodayori** monorepo you can also run the workspace CLI after `pnpm --filter create-kotodayori build`, then point `node packages/create-kotodayori/dist/index.js ...` at a target directory. After generating samples there, set `@kotodayori/*` to `workspace:*` and `"private": true` when appropriate.
 
@@ -107,7 +107,7 @@ Inside the **kotodayori** monorepo you can also run the workspace CLI after `pnp
 1. Change implementation under `packages/<pkg>/src/`.
 2. Adjust or add tests in `packages/<pkg>/test/`.
 3. From repo root: `pnpm build && pnpm typecheck && pnpm lint && pnpm test`.
-4. If templates change, rebuild the CLI and regenerate or manually sync `examples/` and `packages/create-kotodayori/templates/`.
+4. Stripe sample handlers (`payment.ts`, `subscription.ts`): edit `packages/create-kotodayori/scaffold-handlers/stripe/` (`subscription-flat.ts` vs `subscription-grouped.ts` for lambda/eventbridge), then run `pnpm --filter create-kotodayori sync:handlers`. Other template files still sync manually with `examples/` when needed.
 
 ## Stripe event map maintenance
 

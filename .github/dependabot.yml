@@ -26,15 +26,47 @@ updates:
         patterns:
           - "stripe"
       production:
-        dependency-types:
-          - "production"
+        dependency-type: "production"
         exclude-patterns:
           - "stripe"
       development:
-        dependency-types:
-          - "development"
+        dependency-type: "development"
         exclude-patterns:
           - "stripe"
+
+  # Standalone StackBlitz demo (npm, depends on published @kotodayori/* packages)
+  - package-ecosystem: "npm"
+    directory: "/examples/stackblitz-demo"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "npm"
+    groups:
+      demo:
+        patterns:
+          - "*"
+
+  # Standalone custom webhooks demo (npm, depends on published @kotodayori/* packages)
+  - package-ecosystem: "npm"
+    directory: "/examples/custom-webhooks-demo"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "npm"
+    groups:
+      demo:
+        patterns:
+          - "*"
 
   # GitHub Actions workflow updates
   - package-ecosystem: "github-actions"

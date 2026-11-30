@@ -9,6 +9,9 @@ lerna-debug.log*
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
+# Mutation testing cache and reports (@mizchi/mutator)
+.mutator/
+
 # Runtime data
 pids
 *.pid
@@ -49,6 +52,9 @@ web_modules/
 
 # npm lock file (this project uses pnpm)
 package-lock.json
+# ...except the standalone StackBlitz demo, which installs with npm
+!examples/stackblitz-demo/package-lock.json
+!examples/custom-webhooks-demo/package-lock.json
 
 # Uppercase documentation file (use lowercase claude.md instead)
 CLAUDE.md

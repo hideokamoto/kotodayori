@@ -1,15 +1,63 @@
-import type { APIGatewayProxyEvent, APIGatewayProxyResult, Context } from 'aws-lambda';
-import type { WebhookDispatcher, WebhookEvent, Verifier } from '@kotodayori/core';
+import type {
+  APIGatewayProxyEvent,
+  APIGatewayProxyEventV2,
+  APIGatewayProxyResult,
+  Context,
+} from 'aws-lambda';
+import {
+  contextProvider,
+  handleWebhook,
+  headersFromIncomingHeaders,
+  type ContextFactory,
+  type ContextFactoryOption,
+  type Logger,
+  type WebhookDispatcher,
+  type WebhookEvent,
+  type Verifier,
+} from '@kotodayori/core';
 
 /**
  * Options for the Lambda adapter
  */
-export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent> {
+export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = LambdaInvocation> {
   /** Webhook verifier function for signature validation and event parsing */
   verifier: Verifier<T>;
   /** Custom error handler */
-  onError?: (error: Error, event?: T) => Promise<void> | void;
+  onError?: (error: Error, event: T) => Promise<void> | void;
+  /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
+  logger?: Logger;
+  /**
+   * Builds the per-invocation context passed to handlers as their second argument.
+   * Defaults to `{ event, context }` (a {@link LambdaInvocation}). Required when the
+   * router's context type is not satisfied by `LambdaInvocation`. Errors are handled
+   * like handler errors.
+   */
+  createContext?: ContextFactory<[event: LambdaProxyEvent, context: Context], TContext>;
 }
+
+/**
+ * API Gateway payload format 1.0 or payload format 2.0.
+ * Both carry `body`, `isBase64Encoded`, and `headers`.
+ */
+export type LambdaProxyEvent = APIGatewayProxyEvent | APIGatewayProxyEventV2;
+
+/**
+ * The default per-invocation context: the API Gateway event and the Lambda context
+ */
+export interface LambdaInvocation {
+  event: LambdaProxyEvent;
+  context: Context;
+}
+
+/**
+ * Lambda adapter options for a router with context `TContext`: `createContext` is
+ * optional when `LambdaInvocation` already satisfies `TContext`, and required otherwise.
+ */
+export type LambdaAdapterOptionsFor<T extends WebhookEvent, TContext> = Omit<
+  LambdaAdapterOptions<T, TContext>,
+  'createContext'
+> &
+  ContextFactoryOption<LambdaInvocation, TContext, [event: LambdaProxyEvent, context: Context]>;
 
 /**
  * Creates an AWS Lambda handler for handling webhooks
@@ -36,17 +84,17 @@ export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent> {
  */
 export function lambdaAdapter<
   TEvent extends WebhookEvent = WebhookEvent,
+  TContext = unknown,
 >(
-  router: WebhookDispatcher<TEvent>,
-  options: LambdaAdapterOptions<TEvent>
-): (event: APIGatewayProxyEvent, context: Context) => Promise<APIGatewayProxyResult> {
-  const { verifier, onError } = options;
+  router: WebhookDispatcher<NoInfer<TEvent>, TContext>,
+  options: LambdaAdapterOptionsFor<TEvent, NoInfer<TContext>>
+): (event: LambdaProxyEvent, context: Context) => Promise<APIGatewayProxyResult> {
+  const { createContext } = options as LambdaAdapterOptions<TEvent, TContext>;
 
   return async (
-    lambdaEvent: APIGatewayProxyEvent,
-    _context: Context
+    lambdaEvent: LambdaProxyEvent,
+    lambdaContext: Context
   ): Promise<APIGatewayProxyResult> => {
-    // Validate request body exists
     if (lambdaEvent.body == null) {
       return {
         statusCode: 400,
@@ -55,70 +103,42 @@ export function lambdaAdapter<
       };
     }
 
-    // Decode body if base64 encoded (API Gateway preserves raw bytes this way)
     const rawBody = lambdaEvent.isBase64Encoded
       ? Buffer.from(lambdaEvent.body, 'base64').toString('utf8')
       : lambdaEvent.body;
 
-    // Validate body is not empty or whitespace-only
-    if (!rawBody.trim()) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Request body cannot be empty' }),
-        headers: { 'Content-Type': 'application/json' },
-      };
-    }
-
-    // Collect headers for verifier (normalize to lowercase, filter out null values)
-    const headers: Record<string, string | undefined> = {};
-    for (const [key, value] of Object.entries(lambdaEvent.headers)) {
-      if (value !== null && value !== undefined) {
-        headers[key.toLowerCase()] = value;
-      }
-    }
-
-    let webhookEvent: TEvent;
-
-    // Verify signature and parse event
-    try {
-      const result = await verifier(rawBody, headers);
-      webhookEvent = result.event;
-    } catch (err) {
-      console.error('Webhook verification failed:', err);
-      return {
-        statusCode: 400,
-        body: JSON.stringify({ error: 'Verification failed' }),
-        headers: { 'Content-Type': 'application/json' },
-      };
-    }
-
-    // Dispatch the event
-    try {
-      await router.dispatch(webhookEvent);
-      return {
-        statusCode: 200,
-        body: JSON.stringify({ received: true }),
-        headers: { 'Content-Type': 'application/json' },
-      };
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-
-      if (onError) {
-        try {
-          await onError(error, webhookEvent);
-        } catch {
-          // Ignore errors from onError handler to preserve original error response
-        }
-      }
-
-      return {
-        statusCode: 500,
-        body: JSON.stringify({ error: 'Internal server error' }),
-        headers: { 'Content-Type': 'application/json' },
-      };
-    }
+    const invocation: LambdaInvocation = { event: lambdaEvent, context: lambdaContext };
+    const { status, body } = await handleWebhook(
+      router,
+      options,
+      rawBody,
+      headersForVerifier(lambdaEvent),
+      contextProvider(createContext, [lambdaEvent, lambdaContext], invocation)
+    );
+    return {
+      statusCode: status,
+      body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' },
+    };
   };
 }
 
-// Re-export core types
+function headersForVerifier(event: LambdaProxyEvent): Record<string, string | undefined> {
+  const merged: Record<string, string | string[] | undefined | null> = {
+    ...(event.headers ?? {}),
+  };
+  if ('multiValueHeaders' in event && event.multiValueHeaders) {
+    for (const [key, values] of Object.entries(event.multiValueHeaders)) {
+      const current = merged[key];
+      if ((current === undefined || current === null) && values && values.length > 0) {
+        const first = values[0];
+        if (first !== undefined) {
+          merged[key] = first;
+        }
+      }
+    }
+  }
+  return headersFromIncomingHeaders(merged);
+}
+
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';

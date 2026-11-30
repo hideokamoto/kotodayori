@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/hono",
-  "version": "1.1.2",
+  "version": "2.0.2",
   "description": "Hono adapter for Kotodayori Webhook Router",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -13,7 +13,7 @@
         "default": "./dist/index.js"
       },
       "require": {
-        "types": "./dist/index.d.ts",
+        "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
     }
@@ -24,16 +24,16 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@kotodayori/core": "workspace:^"
   },
   "devDependencies": {
-    "hono": "^4.12.23",
+    "hono": "^4.13.17",
     "tsup": "^8.5.1",
-    "typescript": "^6.0.0",
-    "vitest": "^4.1.8"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "hono": ">=4.0.0"
@@ -44,14 +44,19 @@
     "hono",
     "typescript"
   ],
+  "author": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hideokamoto/stripe-webhook-router"
+    "url": "git+https://github.com/hideokamoto/kotodayori.git",
+    "directory": "packages/hono"
   },
-  "homepage": "https://github.com/hideokamoto/stripe-webhook-router#readme",
-  "bugs": "https://github.com/hideokamoto/stripe-webhook-router/issues"
+  "homepage": "https://github.com/hideokamoto/kotodayori#readme",
+  "bugs": "https://github.com/hideokamoto/kotodayori/issues"
 }

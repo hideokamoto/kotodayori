@@ -86,7 +86,8 @@ type MyEventMap = {
 // Create a custom verifier
 const myVerifier: Verifier = (payload, headers) => {
   // Verify signature and parse payload
-  const body = JSON.parse(payload.toString());
+  const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+  const body = JSON.parse(text);
   return {
     event: {
       id: body.id,
@@ -134,6 +135,14 @@ function expressAdapter<TEventMap>(
 
 **Returns:** An Express `RequestHandler` middleware
 
+### expressWebhook
+
+Returns `express.raw({ type: 'application/json' })` and `expressAdapter` as a pair. Requires Express 4.17.0 or later, which is when `express.raw` was added.
+
+```typescript
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+```
+
 ### ExpressAdapterOptions
 
 ```typescript
@@ -148,29 +157,59 @@ interface ExpressAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
-   * Custom success response
+   * Logger for adapter diagnostics such as verification failures
    * @optional
-   * @default { success: true }
+   * @default consoleLogger
    */
-  successResponse?: unknown;
+  logger?: Logger;
+
+  /**
+   * Builds the per-request context passed to handlers as their second argument.
+   * Required when the router's context type is not satisfied by Express's `Request`.
+   * @optional
+   * @default (req) => req
+   */
+  createContext?: (req: Request, res: Response) => TContext | Promise<TContext>;
 }
+```
+
+### Per-request context in handlers
+
+Handlers receive the Express `req` as their second argument (middleware receive it as the third).
+To pass something else, give the router a context type and build it with `createContext`:
+
+```typescript
+const router = new StripeWebhookRouter<{ tenantId: string }>();
+router.on('invoice.paid', async (event, { tenantId }) => { /* ... */ });
+
+app.post('/webhook', express.raw({ type: 'application/json' }), expressAdapter(router, {
+  verifier,
+  createContext: (req) => {
+    const tenantId = req.get('x-tenant-id');
+    if (!tenantId) throw new Error('missing x-tenant-id');
+    return { tenantId };
+  },
+}));
 ```
 
 ## Important: Raw Body Requirement
 
-For webhook signature verification to work, you **must** use `express.raw()` middleware before the webhook handler:
+Signature verification needs the raw request body. Use `expressWebhook`, or register `express.raw()` before `expressAdapter`.
 
 ```typescript
-// ✅ Correct - raw body is available for verification
+// expressWebhook installs express.raw({ type: 'application/json' }) and the adapter.
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+
+// The same middleware, written out.
 app.post('/webhook',
   express.raw({ type: 'application/json' }),
   expressAdapter(router, { verifier })
 );
 
-// ❌ Wrong - body will be parsed as JSON, verification will fail
+// A parsed body makes the adapter return 400. The adapter does not call the verifier.
 app.use(express.json());
 app.post('/webhook', expressAdapter(router, { verifier }));
 ```
@@ -258,22 +297,6 @@ app.post('/webhook',
 );
 ```
 
-### Custom Success Response
-
-```typescript
-app.post('/webhook',
-  express.raw({ type: 'application/json' }),
-  expressAdapter(router, {
-    verifier: createStripeVerifier(stripe, secret),
-    successResponse: {
-      status: 'ok',
-      processed: true,
-      timestamp: Date.now(),
-    },
-  })
-);
-```
-
 ### Multiple Webhook Endpoints
 
 ```typescript
@@ -340,23 +363,23 @@ The adapter automatically returns appropriate HTTP responses:
 
 ```json
 {
-  "success": true
+  "received": true
 }
 ```
 
-### Verification Failed (401 Unauthorized)
+### Verification failed (400 Bad Request)
 
 ```json
 {
-  "error": "Webhook verification failed"
+  "error": "Verification failed"
 }
 ```
 
-### Handler Error (500 Internal Server Error)
+### Handler error (500 Internal Server Error)
 
 ```json
 {
-  "error": "Webhook processing failed"
+  "error": "Internal server error"
 }
 ```
 
@@ -393,7 +416,7 @@ describe('Webhook handler', () => {
       .send(mockPayload)
       .expect(200);
 
-    expect(response.body).toEqual({ success: true });
+    expect(response.body).toEqual({ received: true });
     expect(processed).toBe(true);
   });
 });

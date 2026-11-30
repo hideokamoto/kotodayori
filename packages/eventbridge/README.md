@@ -171,15 +171,20 @@ interface EventBridgeAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
-   * Custom event extractor from EventBridge event
+   * Builds the per-invocation context passed to handlers as their second argument.
+   * Required when the router's context type is not satisfied by `EventBridgeInvocation`.
    * @optional
+   * @default (event, context) => ({ event, context })
    */
-  extractEvent?: (event: EventBridgeEvent) => WebhookEvent;
+  createContext?: (event: EventBridgeEvent<string, unknown>, context: Context) => TContext | Promise<TContext>;
 }
 ```
+
+Handlers receive `{ event, context }` (`EventBridgeInvocation`) as their second argument,
+so they can read the EventBridge envelope (e.g. `source`, `account`) and the Lambda context.
 
 ## Usage Patterns
 
@@ -213,27 +218,7 @@ router.group('customer.subscription', (r) => {
 export const handler = eventBridgeAdapter(router);
 ```
 
-### Pattern 2: Event Transformation
-
-Transform EventBridge events before processing:
-
-```typescript
-export const handler = eventBridgeAdapter(router, {
-  extractEvent: (ebEvent) => {
-    const event = JSON.parse(ebEvent.detail);
-    // Add custom metadata
-    return {
-      ...event,
-      metadata: {
-        receivedAt: ebEvent.time,
-        account: ebEvent.account,
-      },
-    };
-  },
-});
-```
-
-### Pattern 3: Error Handling with DLQ
+### Pattern 2: Error Handling with DLQ
 
 ```typescript
 export const handler = eventBridgeAdapter(router, {

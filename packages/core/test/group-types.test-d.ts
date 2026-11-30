@@ -1,5 +1,5 @@
 import { describe, it, expectTypeOf } from 'vitest';
-import { WebhookRouter, type WebhookEvent, type EventHandler } from '../src/index.js';
+import { WebhookRouter, type WebhookEvent, type EventHandler, type Middleware } from '../src/index.js';
 
 /**
  * Type-level regression tests for `group()` / `PrefixedRouter`.
@@ -71,5 +71,50 @@ describe('group() type inference', () => {
       const handler: EventHandler<WebhookEvent> = async () => {};
       g.on('also-fine', handler);
     });
+  });
+
+  it('rejects a group prefix that is not in the event map', () => {
+    const router = new WebhookRouter<TestEventMap>();
+    // @ts-expect-error -- 'no-such' is not a prefix of TestEventMap
+    router.group('no-such', (g) => {
+      // @ts-expect-error -- 'whatever' is not a suffix of 'no-such'
+      g.on('whatever', async () => {});
+    });
+  });
+
+  it('accepts the same middleware on group().use as on use()', () => {
+    const router = new WebhookRouter<TestEventMap>();
+    const middleware: Middleware<FooCreatedEvent | FooUpdatedEvent | BarEvent> = async (_event, next) => {
+      await next();
+    };
+    router.use(middleware);
+    router.group('foo', (g) => {
+      g.use(middleware);
+    });
+  });
+});
+
+describe('route() prefix', () => {
+  const child = new WebhookRouter();
+
+  it('rejects a route prefix that is not in the event map', () => {
+    const router = new WebhookRouter<TestEventMap>();
+    router.route('foo', child);
+    // @ts-expect-error -- 'no-such' is not a prefix of TestEventMap
+    router.route('no-such', child);
+  });
+
+  it('accepts every dot-separated prefix and any prefix on an open map', () => {
+    const router = new WebhookRouter<{ 'customer.subscription.created': WebhookEvent }>();
+    router.route('customer', child);
+    router.route('customer.subscription', child);
+    // @ts-expect-error -- the full event key is not a prefix
+    router.route('customer.subscription.created', child);
+    // @ts-expect-error -- 'subscription' is not a prefix on its own
+    router.route('subscription', child);
+
+    const open = new WebhookRouter();
+    open.route('no-such', child);
+    open.route('customer.subscription', child);
   });
 });

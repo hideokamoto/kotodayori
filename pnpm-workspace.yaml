@@ -1,4 +1,7 @@
 packages:
   - 'packages/*'
   - 'examples/*'
+  # Standalone npm projects that depend on the published packages (opened directly by StackBlitz)
+  - '!examples/stackblitz-demo'
+  - '!examples/custom-webhooks-demo'
   - 'docs'

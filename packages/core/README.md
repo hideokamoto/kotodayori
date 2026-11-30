@@ -66,34 +66,45 @@ await router.dispatch({
 ### With a Custom Verifier
 
 ```typescript
-import crypto from 'crypto';
+import type { Verifier } from '@kotodayori/core';
 
-// Create a verifier for GitHub webhooks
-function createGitHubVerifier(secret: string): Verifier {
-  return (payload, headers) => {
-    const signature = headers['x-hub-signature-256'];
-    if (!signature) {
-      throw new Error('Missing x-hub-signature-256 header');
+// Verifier for CircleCI outbound webhooks: `circleci-signature: v1=<hex HMAC-SHA256 of the raw body>`
+function createCircleCIVerifier(secret: string): Verifier {
+  return async (payload, headers) => {
+    const v1 = headers['circleci-signature']
+      ?.split(',')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('v1='))
+      ?.slice('v1='.length);
+    if (!v1 || !/^(?:[0-9a-f]{2})+$/i.test(v1)) {
+      throw new Error('Missing or malformed circleci-signature header');
     }
 
-    const hmac = crypto.createHmac('sha256', secret);
-    const digest = 'sha256=' + hmac.update(payload).digest('hex');
-
-    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(digest))) {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
+    );
+    const signature = new Uint8Array(v1.match(/../g)!.map((pair) => parseInt(pair, 16)));
+    const data = typeof payload === 'string' ? encoder.encode(payload) : new Uint8Array(payload);
+    // crypto.subtle.verify compares in constant time
+    if (!(await crypto.subtle.verify('HMAC', key, signature, data))) {
       throw new Error('Invalid signature');
     }
 
-    const body = JSON.parse(payload.toString());
-    return {
-      event: {
-        id: headers['x-github-delivery'] ?? crypto.randomUUID(),
-        type: headers['x-github-event'] ?? 'unknown',
-        data: { object: body },
-      },
-    };
+    const type = headers['circleci-event-type'];
+    if (!type) {
+      throw new Error('Missing circleci-event-type header');
+    }
+
+    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+    const body = JSON.parse(text);
+    return { event: { id: body.id, type, data: { object: body } } };
   };
 }
 ```
+
+For typed CircleCI events and for providers that send several events per request (such as LINE), see the [Custom Webhooks guide](../../docs/src/content/docs/guides/custom-webhooks.md) and the runnable [`examples/custom-webhooks-demo`](../../examples/custom-webhooks-demo).
+
 
 ## API Reference
 
@@ -157,6 +168,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter handlers are now available as 'payment.succeeded', 'payment.failed'
 ```
 
+A mount stays attached to the child router. Handlers and middleware added on the child after `route()` still run, and only for event types that child owns. Direct handlers and mounts run in the order they were registered.
+
 #### `fanout(event, handlers, options)`
 
 Execute multiple handlers in parallel for the same event.
@@ -175,6 +188,8 @@ router.fanout('user.created', [
 **Strategies:**
 - `all-or-nothing` (default): All handlers must succeed or the entire operation fails
 - `best-effort`: Continue executing handlers even if some fail
+
+`all-or-nothing` does not cancel handlers that have already started.
 
 #### `dispatch(event)`
 
@@ -207,7 +222,10 @@ interface WebhookEvent {
 Handler function type for processing events.
 
 ```typescript
-type EventHandler<T extends WebhookEvent> = (event: T) => Promise<void>;
+type EventHandler<T extends WebhookEvent, TContext = unknown> = (
+  event: T,
+  ...context: ContextArgs<TContext> // optional unless TContext excludes undefined
+) => Promise<void>;
 ```
 
 #### Middleware<T>
@@ -215,9 +233,10 @@ type EventHandler<T extends WebhookEvent> = (event: T) => Promise<void>;
 Middleware function type for cross-cutting concerns.
 
 ```typescript
-type Middleware<T extends WebhookEvent> = (
+type Middleware<T extends WebhookEvent, TContext = unknown> = (
   event: T,
-  next: () => Promise<void>
+  next: () => Promise<void>,
+  ...context: ContextArgs<TContext>
 ) => Promise<void>;
 ```
 
@@ -227,10 +246,102 @@ Function type for verifying webhook signatures and parsing payloads.
 
 ```typescript
 type Verifier<T extends WebhookEvent> = (
-  payload: string | Buffer,
+  payload: string | Uint8Array,
   headers: Record<string, string | undefined>
 ) => VerifyResult<T> | Promise<VerifyResult<T>>;
 ```
+
+### Migrating custom verifiers to `Uint8Array` (breaking in the next major release)
+
+`Verifier` now takes `payload: string | Uint8Array` instead of `string | Buffer`, so the published types no longer need `@types/node` (Cloudflare Workers, Deno). Node.js `Buffer` is a `Uint8Array` subclass, so Express and Lambda behave the same at runtime. Two things in your own verifiers may need changes:
+
+1. **Type annotations.** `(payload: string | Buffer, headers) => ...` is no longer assignable to `Verifier`, because function parameters are contravariant. Drop the annotation and let `Verifier` infer it, or write `string | Uint8Array`.
+2. **`payload.toString()` / `payload.toString('utf8')`.** On a plain `Uint8Array`, `toString()` returns comma-separated numbers such as `"123,34,105,100"`, not the text, and `toString('utf8')` does not compile. Decode explicitly instead:
+
+```typescript
+// Before
+const body = JSON.parse(payload.toString());
+
+// After: works for string, Uint8Array and Buffer, on every runtime
+const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+const body = JSON.parse(text);
+```
+
+Verify the signature over the raw `payload` (Web Crypto and `node:crypto` HMAC both accept `Uint8Array`), not over the decoded and re-serialized text. `createStripeVerifier` needs no change.
+
+### Logger
+
+Diagnostics emitted by Kotodayori (for example, the warning for `on([])` or adapter verification failures) go through a `Logger`. By default they are written to `console` via `consoleLogger`. Pass your own logger to route them elsewhere.
+
+```typescript
+import { WebhookRouter, silentLogger, type Logger } from '@kotodayori/core';
+import { Logger as PowertoolsLogger } from '@aws-lambda-powertools/logger';
+
+// Any object with `warn` and `error` methods can be injected
+const logger: Logger = new PowertoolsLogger({ serviceName: 'webhook' });
+
+const router = new WebhookRouter({ logger });
+
+// Adapters and @kotodayori/zod accept the same option
+// lambdaAdapter(router, { verifier, logger });
+
+// Disable diagnostics entirely
+const quietRouter = new WebhookRouter({ logger: silentLogger });
+```
+
+```typescript
+interface Logger {
+  debug?(message: string, ...args: unknown[]): void;
+  info?(message: string, ...args: unknown[]): void;
+  warn(message: string, ...args: unknown[]): void;
+  error(message: string, ...args: unknown[]): void;
+}
+```
+
+### Unhandled events
+
+When an event type has no registered handlers, `dispatch()` runs the middleware
+chain, logs a `No handlers registered` line, and resolves with no value.
+`handleWebhook()` returns 200. Pass `onUnhandled` to run your own logic for those
+events, such as metrics, dead-letter queues, or targeted alerts, inside the same
+middleware and error path as regular handlers.
+
+A middleware that returns without calling `next()` acknowledges the delivery.
+`handleWebhook()` returns 200. A filter that should be retried must throw.
+
+```typescript
+const router = new WebhookRouter<MyEventMap>({
+  onUnhandled: async (event, context) => {
+    metrics.increment('webhook.unhandled', { type: event.type });
+  },
+});
+```
+
+### Per-dispatch context
+
+`dispatch(event, context)` takes an optional second argument that is forwarded to every
+handler (second argument), `fanout()` handler and middleware (third argument). Use it for
+values that only exist per request, such as Cloudflare Workers bindings, while the router
+stays at module scope. Declare its type as the router's second type parameter:
+
+```typescript
+interface AppContext {
+  db: D1Database;
+}
+
+const router = new WebhookRouter<MyEventMap, AppContext>();
+
+router.on('order.paid', async (event, { db }) => {
+  await db.prepare('INSERT INTO orders (id) VALUES (?)').bind(event.data.object.id).run();
+});
+
+await router.dispatch(event, { db: env.DB }); // the context is required when declared
+```
+
+Without a declared context type (the default `unknown`), `dispatch(event)` keeps working
+and handlers are called with the event alone. The framework adapters pass their request
+object by default (Hono `c`, Express `req`, Lambda/EventBridge `{ event, context }`) and
+accept a `createContext` option to build your own context instead.
 
 ## Advanced Usage
 
@@ -378,13 +489,13 @@ import { WebhookRouter } from '@kotodayori/core';
 import { honoAdapter } from '@kotodayori/hono';
 
 const router = new WebhookRouter();
-router.on('my.event', async (event) => {
-  console.log('Event received');
+router.on('workflow-completed', async (event) => {
+  console.log('Workflow completed', event.id);
 });
 
 const app = new Hono();
 app.post('/webhook', honoAdapter(router, {
-  verifier: createGitHubVerifier(process.env.GITHUB_WEBHOOK_SECRET!),
+  verifier: createCircleCIVerifier(process.env.CIRCLECI_WEBHOOK_SECRET!),
 }));
 ```
 

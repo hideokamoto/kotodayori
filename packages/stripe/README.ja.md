@@ -20,6 +20,8 @@ yarn add @kotodayori/stripe stripe
 
 **注意**: `stripe` はピア依存関係であり、個別にインストールする必要があります。
 
+**Stripe SDK のバージョン**: `@kotodayori/stripe` は `stripe` v23 以上を必要とします（ピア依存関係 `>=23.0.0`）。それより古い SDK はサポート対象外で、`createStripeVerifier()` が一度だけ警告を出します。また、ライブラリの型チェックを行う設定（`skipLibCheck: false`）では、Stripe SDK v23 で追加されたイベント型が型エラーになります。
+
 ## 特徴
 
 - **完全な型カバレッジ**: 253 種類以上のすべての Stripe イベント型を、完全な TypeScript サポート付きで提供します
@@ -150,6 +152,10 @@ const verifier = createStripeVerifier(
 1. `stripe.webhooks.constructEventAsync()` を使って Webhook の署名を検証する
 2. イベントペイロードをパースする
 3. 型付けされた Stripe イベントを返す（`Promise<VerifyResult<Stripe.Event>>` として）
+
+**エラー:**
+- 署名の不一致、タイムスタンプの期限切れ、`Stripe-Signature` ヘッダーの形式不正は、Stripe の `StripeSignatureVerificationError` のまま投げ直します。
+- それ以外の Stripe SDK のエラーは `StripeVerifierRuntimeError` で包み、元のエラーを `cause` に保持します。この場合はリクエストではなく実行環境側に原因があることが多いです。たとえば StackBlitz の WebContainers では、Stripe SDK の Node.js 版ビルドが `crypto.timingSafeEqual` で例外を投げます。Node.js を `--conditions=worker` 付きで起動すると、SDK は代わりに Web 標準版のビルドを読み込みます。
 
 > **注意:** この検証関数は非同期であり、Stripe の `constructEventAsync()` を使用します。
 > これは Node.js に加えて、Cloudflare Workers や Deno Deploy のような Edge ランタイムでも動作します。
@@ -522,7 +528,7 @@ pnpm run check-events
 
 - Node.js >= 18
 - TypeScript >= 5.3
-- Stripe SDK >= 17.0.0
+- Stripe SDK >= 23.0.0
 
 ## 関連パッケージ
 

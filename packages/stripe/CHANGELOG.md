@@ -1,5 +1,84 @@
 # @kotodayori/stripe
 
+## 2.0.1
+
+### Patch Changes
+
+- fad48ec: fix: point the `require` condition's `types` at `dist/index.d.cts`
+
+  The `require` condition resolved to the ESM declaration file (`dist/index.d.ts`) while loading the CommonJS build, so CommonJS consumers type-checking with `moduleResolution: node16` / `nodenext` got ESM types for a CommonJS module ("Masquerading as ESM" in Are the Types Wrong?). The build already emits `dist/index.d.cts`; `@kotodayori/core`, `lambda`, `eventbridge` and `zod` already point at it.
+
+## 2.0.0
+
+### Major Changes
+
+- 0c95925: **BREAKING:** the `stripe` peer dependency is now `>=23.0.0` (it was `>=17.0.0`). This is the major release announced when Stripe SDK versions older than v23 were deprecated. Upgrade `stripe` to v23 or later before upgrading this package. With an older SDK, `createStripeVerifier()` still logs a one-time warning, which now says the SDK is not supported (it previously said the next major release would require v23).
+
+  `createStripeVerifier` also declares its payload as `string | Uint8Array` to match `Verifier` in `@kotodayori/core` 2.0.0. No code change is needed for callers (a Node.js `Buffer` is still accepted); the Stripe SDK's `constructEventAsync` takes `string | Uint8Array` directly.
+
+### Patch Changes
+
+- Updated dependencies [0c95925]
+  - @kotodayori/core@2.0.0
+
+## 1.6.0
+
+### Minor Changes
+
+- ababf60: Pass a per-request context to handlers. `WebhookRouter` (and `StripeWebhookRouter`) take a `TContext` type parameter; `dispatch(event, context)` forwards it to handlers (second argument), `fanout()` handlers and middleware (third argument). The context argument of `dispatch()`, `EventHandler` and `Middleware` is optional when `TContext` admits `undefined` (including the default `unknown`), so existing `dispatch(event)`, `handler(event)` and `middleware(event, next)` calls still compile, and a `dispatch(event)` without a context still calls handlers with the event alone.
+
+  **Behaviour change:** when mounted through an adapter, handlers now always receive a second argument (and middleware a third). Handlers that ignore it are unaffected; a function registered as a handler that already used an optional second parameter for something else will now receive the adapter's request object there.
+
+  Adapters now pass their request object by default — Hono `c` (so handlers can reach `c.env` bindings on Cloudflare Workers), the fetch adapter's `Request`, Express `req`, and `{ event, context }` for Lambda (`LambdaInvocation`) and EventBridge (`EventBridgeInvocation`) — and accept a `createContext` option to build a custom context. `createContext` is required by the types when the router's context is not satisfied by the default, and errors thrown from it are handled like handler errors. On Hono, the context a router needs (bindings, path params, validated input) is checked against the app at `app.post(...)`. The Express adapter no longer sends its own 200/500 response when user code (`createContext`, or a handler via `req.res`) has already responded.
+
+  `@kotodayori/core` also exports `ContextFactory`, `ContextFactoryOption`, `contextProvider` and `dispatchWithContext` for adapter authors, and `handleWebhook` takes an optional `getContext` argument (built with `contextProvider`) that is called only after verification succeeds.
+
+### Patch Changes
+
+- Updated dependencies [ababf60]
+  - @kotodayori/core@1.5.0
+
+## 1.5.0
+
+### Minor Changes
+
+- a478b52: Add an injectable `Logger` interface. `WebhookRouter`, `StripeWebhookRouter`, the Hono/Express/Lambda adapters, `SchemaRegistry`, and `withValidation` accept a `logger` option (defaults to `consoleLogger`). `consoleLogger` and `silentLogger` are exported from `@kotodayori/core`.
+
+### Patch Changes
+
+- Updated dependencies [a478b52]
+  - @kotodayori/core@1.3.0
+
+## 1.4.0
+
+### Minor Changes
+
+- 8eebe84: Add Stripe v23 event types to `StripeEventMap` and deprecate Stripe SDK versions older than v23
+
+  Eight new event types introduced in Stripe v23 are now covered:
+  `apps.install.created`, `apps.install.deleted`, `apps.install.updated`,
+  `financial_connections.account.expected_deactivation_date_updated`,
+  `financial_connections.account.supported_payment_method_types_updated`,
+  `financial_connections.account.upcoming_deactivation`,
+  `financial_connections.authorization.expected_deactivation_date_updated`,
+  `financial_connections.authorization.upcoming_deactivation`.
+
+  Stripe SDK versions older than v23 are now deprecated. The peer dependency still
+  accepts `stripe` >= 17.0.0, but the next major release will require `stripe` >= 23.0.0.
+  `createStripeVerifier()` logs a one-time `console.warn` when it receives a Stripe
+  instance older than v23. With an older SDK and `skipLibCheck: false`, the new event
+  types above fail to type-check because the SDK does not define them.
+
+## 1.3.0
+
+### Minor Changes
+
+- e9f6d09: Add `StripeVerifierRuntimeError` for Stripe SDK failures that are not signature verification failures
+
+  `createStripeVerifier` now rethrows Stripe's `StripeSignatureVerificationError` (signature mismatch, expired timestamp, malformed header) unchanged, and wraps any other error from the Stripe SDK in the new `StripeVerifierRuntimeError`, keeping the original error as `cause`. Its message explains that the signature itself was not judged invalid and points to runtime incompatibilities, such as the Stripe SDK's Node.js build throwing from `crypto.timingSafeEqual` on StackBlitz WebContainers (`--conditions=worker` avoids it).
+
+  Code that inspected non-signature errors thrown by the verifier should now read them from `error.cause`.
+
 ## 1.2.0
 
 ### Minor Changes

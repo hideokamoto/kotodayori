@@ -1,6 +1,6 @@
 {
   "name": "create-kotodayori",
-  "version": "1.1.1",
+  "version": "1.2.3",
   "description": "Scaffolding tool for Kotodayori webhook handlers",
   "type": "module",
   "bin": {
@@ -12,7 +12,8 @@
   ],
   "scripts": {
     "sync:skill": "node scripts/sync-skill.mjs",
-    "prebuild": "node scripts/sync-skill.mjs",
+    "sync:handlers": "node scripts/sync-scaffold-handlers.mjs",
+    "prebuild": "node scripts/sync-skill.mjs && node scripts/sync-scaffold-handlers.mjs",
     "build": "tsup",
     "dev": "tsup --watch",
     "test": "vitest run",
@@ -21,19 +22,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "cac": "^7.0.0",
-    "execa": "^9.0.0",
-    "ora": "^9.0.0",
+    "cac": "^7.1.0",
+    "execa": "^9.6.1",
+    "ora": "^9.4.1",
     "picocolors": "^1.1.1",
     "prompts": "^2.4.2"
   },
   "devDependencies": {
-    "@types/node": "^25.0.0",
+    "@types/node": "^26.6.6",
     "@types/prompts": "^2.4.9",
-    "@vitest/coverage-v8": "^4.1.8",
+    "@vitest/coverage-v8": "^4.1.12",
     "tsup": "^8.5.1",
-    "typescript": "^6.0.0",
-    "vitest": "^4.1.8"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "keywords": [
     "kotodayori",
@@ -43,14 +44,22 @@
     "cli",
     "create"
   ],
+  "author": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hideokamoto/stripe-webhook-router"
+    "url": "git+https://github.com/hideokamoto/kotodayori.git",
+    "directory": "packages/create-kotodayori"
   },
-  "homepage": "https://github.com/hideokamoto/stripe-webhook-router#readme",
-  "bugs": "https://github.com/hideokamoto/stripe-webhook-router/issues"
+  "homepage": "https://github.com/hideokamoto/kotodayori#readme",
+  "bugs": "https://github.com/hideokamoto/kotodayori/issues"
 }

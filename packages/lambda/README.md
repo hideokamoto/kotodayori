@@ -77,7 +77,8 @@ type MyEventMap = {
 // Create a custom verifier
 const myVerifier: Verifier = (payload, headers) => {
   // Verify signature and parse payload
-  const body = JSON.parse(payload.toString());
+  const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+  const body = JSON.parse(text);
   return {
     event: {
       id: body.id,
@@ -108,8 +109,10 @@ Creates an AWS Lambda handler from a Kotodayori webhook router.
 function lambdaAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: LambdaAdapterOptions
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 ```
+
+The handler accepts API Gateway payload format 1.0 and payload format 2.0. Both return `APIGatewayProxyResult`.
 
 **Parameters:**
 
@@ -132,15 +135,38 @@ interface LambdaAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
-   * Custom success response body
+   * Logger for adapter diagnostics such as verification failures
    * @optional
-   * @default { success: true }
+   * @default consoleLogger
    */
-  successResponse?: unknown;
+  logger?: Logger;
+
+  /**
+   * Builds the per-invocation context passed to handlers as their second argument.
+   * Required when the router's context type is not satisfied by `LambdaInvocation`.
+   * @optional
+   * @default (event, context) => ({ event, context })
+   */
+  createContext?: (event: APIGatewayProxyEvent | APIGatewayProxyEventV2, context: Context) => TContext | Promise<TContext>;
 }
+```
+
+### Per-invocation context in handlers
+
+Handlers receive `{ event, context }` (`LambdaInvocation`) as their second argument
+(middleware receive it as the third). To pass something else, give the router a context
+type and build it with `createContext`:
+
+```typescript
+import type { LambdaInvocation } from '@kotodayori/lambda';
+
+const router = new StripeWebhookRouter<LambdaInvocation>();
+router.on('invoice.paid', async (event, { context }) => {
+  console.log('request', context.awsRequestId, event.id);
+});
 ```
 
 ## AWS Deployment
@@ -285,18 +311,6 @@ export const handler = lambdaAdapter(router, {
 });
 ```
 
-### Custom Success Response
-
-```typescript
-export const handler = lambdaAdapter(router, {
-  verifier: createStripeVerifier(stripe, secret),
-  successResponse: {
-    status: 'processed',
-    timestamp: Date.now(),
-  },
-});
-```
-
 ### Multiple Event Types
 
 ```typescript
@@ -329,9 +343,9 @@ export const handler = lambdaAdapter(router, {
 });
 ```
 
-## Response Format
+## Error Responses
 
-### Success Response (200)
+### Success (200)
 
 ```json
 {
@@ -339,23 +353,23 @@ export const handler = lambdaAdapter(router, {
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"success\":true}"
+  "body": "{\"received\":true}"
 }
 ```
 
-### Verification Failed (401)
+### Verification failed (400)
 
 ```json
 {
-  "statusCode": 401,
+  "statusCode": 400,
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"error\":\"Webhook verification failed\"}"
+  "body": "{\"error\":\"Verification failed\"}"
 }
 ```
 
-### Processing Error (500)
+### Handler error (500)
 
 ```json
 {
@@ -363,7 +377,7 @@ export const handler = lambdaAdapter(router, {
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"error\":\"Webhook processing failed\"}"
+  "body": "{\"error\":\"Internal server error\"}"
 }
 ```
 

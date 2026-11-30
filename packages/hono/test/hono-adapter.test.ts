@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Hono } from 'hono';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { Hono, type Context } from 'hono';
 import { honoAdapter } from '../src/index.js';
 import { WebhookRouter, type Verifier, type WebhookEvent } from '@kotodayori/core';
 
@@ -105,6 +105,58 @@ describe('honoAdapter', () => {
 
     const json = await res.json();
     expect(json).toEqual({ error: 'Verification failed' });
+  });
+
+  describe('logger', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should log verification failures to the injected logger', async () => {
+      const verificationError = new Error('Invalid signature');
+      (mockVerifier as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw verificationError;
+      });
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const app = new Hono();
+      app.post('/webhook', honoAdapter(router, {
+        verifier: mockVerifier,
+        logger,
+      }));
+
+      const res = await app.request(new Request('http://localhost/webhook', {
+        method: 'POST',
+        body: JSON.stringify(testEvent),
+        headers: { 'Content-Type': 'application/json' },
+      }));
+
+      expect(res.status).toBe(400);
+      expect(logger.error).toHaveBeenCalledWith('Webhook verification failed:', verificationError);
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('should log verification failures to console.error by default', async () => {
+      const verificationError = new Error('Invalid signature');
+      (mockVerifier as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw verificationError;
+      });
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const app = new Hono();
+      app.post('/webhook', honoAdapter(router, {
+        verifier: mockVerifier,
+      }));
+
+      await app.request(new Request('http://localhost/webhook', {
+        method: 'POST',
+        body: JSON.stringify(testEvent),
+        headers: { 'Content-Type': 'application/json' },
+      }));
+
+      expect(consoleError).toHaveBeenCalledWith('Webhook verification failed:', verificationError);
+    });
   });
 
   it('should return 500 when handler throws', async () => {
@@ -281,5 +333,75 @@ describe('honoAdapter', () => {
     );
     expect(handler).toHaveBeenCalledOnce();
     expect(res.status).toBe(200);
+  });
+
+  describe('per-request context', () => {
+    const postWebhook = (app: Hono<any>, env?: Record<string, unknown>) =>
+      app.request(
+        new Request('http://localhost/webhook', {
+          method: 'POST',
+          body: JSON.stringify(testEvent),
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        undefined,
+        env
+      );
+
+    it('should pass the Hono context to handlers by default, exposing c.env bindings', async () => {
+      const db = { prepare: vi.fn() };
+      let received: unknown;
+      router.on('payment_intent.succeeded', async (_event, context) => {
+        received = context;
+      });
+
+      const app = new Hono();
+      app.post('/webhook', honoAdapter(router, { verifier: mockVerifier }));
+
+      const res = await postWebhook(app, { DB: db });
+
+      expect(res.status).toBe(200);
+      expect((received as { env: { DB: unknown } }).env.DB).toBe(db);
+    });
+
+    it('should pass the value built by createContext to handlers', async () => {
+      const db = { prepare: vi.fn() };
+      const handler = vi.fn().mockResolvedValue(undefined);
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { db: unknown }>();
+      typedRouter.on('payment_intent.succeeded', handler);
+
+      const app = new Hono<{ Bindings: { DB: unknown } }>();
+      app.post('/webhook', honoAdapter(typedRouter, {
+        verifier: mockVerifier,
+        createContext: async (c: Context<{ Bindings: { DB: unknown } }>) => ({ db: c.env.DB }),
+      }));
+
+      const res = await postWebhook(app, { DB: db });
+
+      expect(res.status).toBe(200);
+      expect(handler).toHaveBeenCalledWith(testEvent, { db });
+    });
+
+    it('should return 500 and call onError when createContext throws', async () => {
+      const contextError = new Error('binding missing');
+      const handler = vi.fn().mockResolvedValue(undefined);
+      const onError = vi.fn();
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { db: unknown }>();
+      typedRouter.on('payment_intent.succeeded', handler);
+
+      const app = new Hono();
+      app.post('/webhook', honoAdapter(typedRouter, {
+        verifier: mockVerifier,
+        onError,
+        createContext: () => {
+          throw contextError;
+        },
+      }));
+
+      const res = await postWebhook(app);
+
+      expect(res.status).toBe(500);
+      expect(handler).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(contextError, testEvent);
+    });
   });
 });

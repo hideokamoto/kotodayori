@@ -1,22 +1,30 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { unified } from '@astrojs/markdown-remark';
 import starlightBlog from 'starlight-blog';
 import starlightChangelogs, { makeChangelogsSidebarLinks } from 'starlight-changelogs';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import starlightTypeDoc, { typeDocSidebarGroup } from 'starlight-typedoc';
 import { remarkMermaid } from './src/lib/remark-mermaid.mjs';
+import agentSkills, { llmsTxtSkillDetails } from './src/integrations/agent-skills.mjs';
+
+const site = 'https://kotodayori.hidetaka.dev';
 
 export default defineConfig({
-  site: 'https://tayori-docs.workers.dev',
+  site,
   markdown: {
-    remarkPlugins: [remarkMermaid],
+    processor: unified({
+      remarkPlugins: [remarkMermaid],
+    }),
   },
   integrations: [
+    agentSkills(),
     starlight({
       title: 'Kotodayori',
       description: 'A Hono-inspired, type-safe webhook routing library for TypeScript.',
       components: {
         Head: './src/components/Head.astro',
+        Hero: './src/components/Hero.astro',
       },
       defaultLocale: 'root',
       locales: {
@@ -24,6 +32,9 @@ export default defineConfig({
         ja:   { label: '日本語',  lang: 'ja' },
       },
       head: [
+        // llms.txt v2: rel="describedby" points every page at the llms.txt that covers it.
+        // https://llmstxt.org/ ("To help clients find these files ...")
+        { tag: 'link', attrs: { rel: 'describedby', href: '/llms.txt' } },
         {
           tag: 'script',
           content: `(function(){try{if(localStorage.getItem('lang-preference'))return;var lang=(navigator.language||'').toLowerCase();var path=location.pathname;var isJa=/^\\/ja(\\/|$)/.test(path);var pref=lang.startsWith('ja')?'ja':'en';localStorage.setItem('lang-preference',pref);if(pref==='ja'&&!isJa){location.replace('/ja'+path+location.search+location.hash);}}catch(e){}})();`,
@@ -41,13 +52,14 @@ export default defineConfig({
           },
         }),
         starlightChangelogs(),
-        starlightLlmsTxt(),
+        starlightLlmsTxt({ details: llmsTxtSkillDetails(site) }),
         starlightTypeDoc({
           entryPoints: [
             '../packages/core/src/index.ts',
             '../packages/stripe/src/index.ts',
             '../packages/zod/src/index.ts',
             '../packages/hono/src/index.ts',
+            '../packages/fetch/src/index.ts',
             '../packages/express/src/index.ts',
             '../packages/lambda/src/index.ts',
             '../packages/eventbridge/src/index.ts',
@@ -63,7 +75,7 @@ export default defineConfig({
         }),
       ],
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/hideokamoto/stripe-webhook-router' },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/hideokamoto/kotodayori' },
       ],
       sidebar: [
         {
@@ -83,6 +95,7 @@ export default defineConfig({
             { label: 'Stripe',             translations: { ja: 'Stripe' },             slug: 'packages/stripe' },
             { label: 'Zod',                translations: { ja: 'Zod' },                slug: 'packages/zod' },
             { label: 'Hono',               translations: { ja: 'Hono' },               slug: 'packages/hono' },
+            { label: 'Fetch',              translations: { ja: 'Fetch' },              slug: 'packages/fetch' },
             { label: 'Express',            translations: { ja: 'Express' },            slug: 'packages/express' },
             { label: 'Lambda',             translations: { ja: 'Lambda' },             slug: 'packages/lambda' },
             { label: 'EventBridge',        translations: { ja: 'EventBridge' },        slug: 'packages/eventbridge' },

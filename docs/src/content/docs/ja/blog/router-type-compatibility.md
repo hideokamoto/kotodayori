@@ -19,7 +19,7 @@ honoAdapter(router as unknown as WebhookRouter, { verifier });
 
 ## なぜキャストが必要だったのか
 
-`WebhookRouter` は private フィールドを持つクラスです。ハンドラーのマップとミドルウェアのリストが `private` として宣言されています（`packages/core/src/index.ts:122-123`）。
+`WebhookRouter` は private フィールドを持つクラスです。ハンドラーのマップとミドルウェアのリストが `private` として宣言されています（`packages/core/src/index.ts:422-423`）。
 
 ```typescript
 export class WebhookRouter<...> implements WebhookDispatcher<...> {
@@ -37,7 +37,7 @@ TypeScript の型システムはそれ以外では [structural](https://www.type
 
 修正はコミット `cec7631`（`@kotodayori/core` 1.2.0、`@kotodayori/stripe` 1.1.1）で入り、2 つの要素から成ります。コピーの不一致を無害化する structural なインターフェースと、不一致そのものを生じさせない依存範囲の変更です。
 
-1 つ目の要素が `WebhookDispatcher` です。`@kotodayori/core` は、アダプターがルーターに実際に必要とする唯一の能力、すなわち検証済みイベントをディスパッチする能力を記述したインターフェースを公開するようになりました（`packages/core/src/index.ts:110-112`）。
+1 つ目の要素が `WebhookDispatcher` です。`@kotodayori/core` は、アダプターがルーターに実際に必要とする唯一の能力、すなわち検証済みイベントをディスパッチする能力を記述したインターフェースを公開するようになりました（`packages/core/src/index.ts:352-354`）。
 
 ```typescript
 export interface WebhookDispatcher<TEvent extends WebhookEvent = WebhookEvent> {
@@ -45,7 +45,7 @@ export interface WebhookDispatcher<TEvent extends WebhookEvent = WebhookEvent> {
 }
 ```
 
-インターフェースには private フィールドの nominal 制約が無いため、純粋に構造的に照合されます。適合する `dispatch` メソッドを持つオブジェクトは、そのクラスがどのコピーの core 由来であっても `WebhookDispatcher` を満たします。`WebhookRouter` は `implements WebhookDispatcher<...>` を宣言し（`packages/core/src/index.ts:121`）、すべてのアダプターは `router` 引数を具象クラスからインターフェースへ変更しました。`honoAdapter`・`expressAdapter`・`lambdaAdapter` は `WebhookDispatcher<TEvent>` を受け取り（`packages/hono/src/index.ts:41`、`packages/express/src/index.ts:44`、`packages/lambda/src/index.ts:40`）、`eventBridgeAdapter` は `WebhookDispatcher` を受け取ります（`packages/eventbridge/src/index.ts:23`）。不一致な core コピー由来のルーターも、その形状、すなわち `dispatch` メソッドの有無だけが比較されるため、型チェックを通過します。
+インターフェースには private フィールドの nominal 制約が無いため、純粋に構造的に照合されます。適合する `dispatch` メソッドを持つオブジェクトは、そのクラスがどのコピーの core 由来であっても `WebhookDispatcher` を満たします。`WebhookRouter` は `implements WebhookDispatcher<...>` を宣言し（`packages/core/src/index.ts:421`）、すべてのアダプターは `router` 引数を具象クラスからインターフェースへ変更しました。`honoAdapter`・`expressAdapter`・`lambdaAdapter` は `WebhookDispatcher<TEvent>` を受け取り（`packages/hono/src/index.ts:129`、`packages/express/src/index.ts:73`、`packages/lambda/src/index.ts:78`）、`eventBridgeAdapter` は `WebhookDispatcher` を受け取ります（`packages/eventbridge/src/index.ts:61`）。不一致な core コピー由来のルーターも、その形状、すなわち `dispatch` メソッドの有無だけが比較されるため、型チェックを通過します。
 
 2 つ目の要素は、そもそも重複インストールを防ぎます。core への内部依存範囲が、公開パッケージ全体で `workspace:*` から `workspace:^` に変更されました（コミット `cec7631`。現在の `packages/stripe/package.json` は `"@kotodayori/core": "workspace:^"` を示し、アダプター各パッケージも同様です）。公開時に `workspace:^` は `^1.2.0` のような caret 範囲に書き換えられ、パッケージマネージャがすべてのアダプターと Stripe パッケージを単一の core コピーへ dedupe できるようになります。structural なインターフェースが不一致を無害にし、caret 範囲が不一致の発生そのものを防ぎます。
 
@@ -53,6 +53,6 @@ export interface WebhookDispatcher<TEvent extends WebhookEvent = WebhookEvent> {
 
 具象のジェネリッククラスを単一メソッドのインターフェースに置き換えると、もっともな疑問が生じます。アダプターはイベント型を正しく推論し続けるのか、という点です。答えは、影響を受けない、です。verifier のイベント型とルーターのハンドラー型は独立した 2 か所から推論され、どちらも絞り込まれた引数を経由しないためです。
 
-アダプターのイベント型 `TEvent` はアダプター関数の自由な型パラメータであり、ルーターではなく verifier によって確定します。`HonoAdapterOptions` は `verifier: Verifier<TEvent>` を持ち、`createStripeVerifier` は `Verifier<Stripe.Event>` を返すため（`packages/stripe/src/index.ts:443`）、`TEvent` は verifier オプションから `Stripe.Event` に解決されます。`router` 引数は `WebhookDispatcher<TEvent>` ですが、`dispatch` はメソッドであるためその引数は bivariant（双変）に比較されます。したがって、自身のイベント union が `TEvent` と異なるルーターを渡しても推論と矛盾しません。この verifier 推論とルーターの分離はコミット `486a755` で導入され、`@kotodayori/core` 1.1.0 の changelog に記述されています。
+アダプターのイベント型 `TEvent` はアダプター関数の自由な型パラメータであり、ルーターではなく verifier によって確定します。`HonoAdapterOptions` は `verifier: Verifier<TEvent>` を持ち、`createStripeVerifier` は `Verifier<Stripe.Event>` を返すため（`packages/stripe/src/index.ts:411`）、`TEvent` は verifier オプションから `Stripe.Event` に解決されます。`router` 引数は `WebhookDispatcher<TEvent>` ですが、`dispatch` はメソッドであるためその引数は bivariant（双変）に比較されます。したがって、自身のイベント union が `TEvent` と異なるルーターを渡しても推論と矛盾しません。この verifier 推論とルーターの分離はコミット `486a755` で導入され、`@kotodayori/core` 1.1.0 の changelog に記述されています。
 
-ハンドラーレベルの型は完全にルーター側に存在し、アダプターを経由することはありません。`StripeWebhookRouter` は `WebhookRouter<StripeEventMap>` を継承し（`packages/stripe/src/index.ts:385`）、`router.on('payment_intent.succeeded', handler)` のような呼び出しは、ルーター自身の `TEventMap` ジェネリックを通じて `StripeEventMap` からハンドラーのイベント型を推論します（`packages/core/src/index.ts:132-135`）。この推論は、ルーターがアダプターに渡される前に、ルータークラス上の `.on()` 呼び出し地点で行われます。アダプター引数を `WebhookDispatcher` に絞り込んでも、変わるのはルーターの渡し方だけで、ハンドラーの型付けには触れません。`.on(...)` 上の補完とイベント型の絞り込みは、この変更の前後でまったく同一です。
+ハンドラーレベルの型は完全にルーター側に存在し、アダプターを経由することはありません。`StripeWebhookRouter` は `WebhookRouter<StripeEventMap>` を継承し（`packages/stripe/src/index.ts:348`）、`router.on('payment_intent.succeeded', handler)` のような呼び出しは、ルーター自身の `TEventMap` ジェネリックを通じて `StripeEventMap` からハンドラーのイベント型を推論します（`packages/core/src/index.ts:440-443`）。この推論は、ルーターがアダプターに渡される前に、ルータークラス上の `.on()` 呼び出し地点で行われます。アダプター引数を `WebhookDispatcher` に絞り込んでも、変わるのはルーターの渡し方だけで、ハンドラーの型付けには触れません。`.on(...)` 上の補完とイベント型の絞り込みは、この変更の前後でまったく同一です。

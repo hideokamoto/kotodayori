@@ -1,6 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
-import { StripeWebhookRouter, StripeEventMap, createStripeVerifier } from '../src/index.js';
+import crypto from 'node:crypto';
+import { syncBuiltinESMExports } from 'node:module';
+import StripeSDK from 'stripe';
+import {
+  StripeWebhookRouter,
+  StripeEventMap,
+  StripeVerifierRuntimeError,
+  createStripeVerifier,
+} from '../src/index.js';
 import type Stripe from 'stripe';
+
+/** Mimics Stripe's StripeSignatureVerificationError, which createStripeVerifier rethrows unchanged */
+function signatureVerificationError(message: string): Error {
+  return Object.assign(new Error(message), { type: 'StripeSignatureVerificationError' });
+}
 
 describe('StripeWebhookRouter', () => {
   it('should create an instance with Stripe type safety', () => {
@@ -23,6 +37,17 @@ describe('StripeWebhookRouter', () => {
     type TestEventType = StripeEventMap['payment_intent.succeeded'];
     // The type should exist if this compiles
     expect(true).toBe(true);
+  });
+
+  it('should accept an injected logger', () => {
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const router = new StripeWebhookRouter({ logger });
+
+    router.on([], vi.fn());
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'WebhookRouter.on(): Empty event array passed. No handlers registered.'
+    );
   });
 
   describe('dispatch()', () => {
@@ -402,19 +427,18 @@ describe('createStripeVerifier', () => {
     ).rejects.toThrow('Missing stripe-signature header');
   });
 
-  it('should propagate errors from constructEventAsync', async () => {
+  it('should rethrow signature verification errors from constructEventAsync unchanged', async () => {
+    const error = signatureVerificationError('Invalid signature');
     const mockStripe = {
       webhooks: {
-        constructEventAsync: vi
-          .fn()
-          .mockRejectedValue(new Error('Invalid signature')),
+        constructEventAsync: vi.fn().mockRejectedValue(error),
       },
     } as unknown as Stripe;
 
     const verifier = createStripeVerifier(mockStripe, 'whsec_test');
     const headers = { 'stripe-signature': 'invalid_sig' };
 
-    await expect(verifier('{}', headers)).rejects.toThrow('Invalid signature');
+    await expect(verifier('{}', headers)).rejects.toBe(error);
   });
 
   describe('edge cases', () => {
@@ -591,10 +615,10 @@ describe('createStripeVerifier', () => {
     });
 
     it('should distinguish timestamp tolerance errors from signature errors', async () => {
-      const timestampError = new Error(
+      const timestampError = signatureVerificationError(
         'Webhook Error: Timestamp outside the tolerance zone'
       );
-      const signatureError = new Error(
+      const signatureError = signatureVerificationError(
         'Webhook Error: No signatures found matching the expected signature for payload'
       );
 
@@ -616,17 +640,15 @@ describe('createStripeVerifier', () => {
       const headers = { 'stripe-signature': 't=0,v1=abc123' };
 
       // Timestamp error: expired webhook replay
-      await expect(verifierTimestamp('{}', headers)).rejects.toThrow(
-        'Timestamp outside the tolerance zone'
-      );
+      await expect(verifierTimestamp('{}', headers)).rejects.toBe(timestampError);
       // Signature error: tampered payload or wrong secret
-      await expect(verifierSignature('{}', headers)).rejects.toThrow(
-        'No signatures found matching'
-      );
+      await expect(verifierSignature('{}', headers)).rejects.toBe(signatureError);
     });
 
     it('should propagate timestamp-expired errors from Stripe SDK', async () => {
-      const expiredError = new Error('Webhook Error: Timestamp outside the tolerance zone');
+      const expiredError = signatureVerificationError(
+        'Webhook Error: Timestamp outside the tolerance zone'
+      );
 
       const mockStripe = {
         webhooks: {
@@ -637,12 +659,12 @@ describe('createStripeVerifier', () => {
       const verifier = createStripeVerifier(mockStripe, 'whsec_test');
       const headers = { 'stripe-signature': 't=0,v1=abc123' };
 
-      // Should propagate the full original error from Stripe
-      await expect(verifier('{}', headers)).rejects.toThrow(expiredError.message);
+      // Should propagate the original error from Stripe
+      await expect(verifier('{}', headers)).rejects.toBe(expiredError);
     });
 
     it('should propagate invalid-format signature errors from Stripe SDK', async () => {
-      const formatError = new Error(
+      const formatError = signatureVerificationError(
         'Webhook Error: No v1 signature found in the `Stripe-Signature` header'
       );
 
@@ -655,7 +677,222 @@ describe('createStripeVerifier', () => {
       const verifier = createStripeVerifier(mockStripe, 'whsec_test');
       const headers = { 'stripe-signature': 'malformed-header' };
 
-      await expect(verifier('{}', headers)).rejects.toThrow('No v1 signature found');
+      await expect(verifier('{}', headers)).rejects.toBe(formatError);
     });
+  });
+});
+
+describe('createStripeVerifier: errors other than signature verification', () => {
+  const headers = { 'stripe-signature': 't=0,v1=abc123' };
+
+  it('should wrap them in StripeVerifierRuntimeError and keep the original as cause', async () => {
+    const original = new TypeError(
+      'The "buf1" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.'
+    );
+    const mockStripe = {
+      webhooks: { constructEventAsync: vi.fn().mockRejectedValue(original) },
+    } as unknown as Stripe;
+
+    const error = await createStripeVerifier(mockStripe, 'whsec_test')('{}', headers).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+    expect(error).toMatchObject({ name: 'StripeVerifierRuntimeError', cause: original });
+    expect((error as Error).message).toContain(original.message);
+    expect((error as Error).message).toContain('--conditions=worker');
+  });
+
+  it('should wrap non-Error rejections', async () => {
+    const mockStripe = {
+      webhooks: { constructEventAsync: vi.fn().mockRejectedValue('boom') },
+    } as unknown as Stripe;
+
+    const error = await createStripeVerifier(mockStripe, 'whsec_test')('{}', headers).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+    expect(error).toMatchObject({ cause: 'boom' });
+    expect((error as Error).message).toContain('boom');
+    expect((error as Error).message).toContain(
+      'The signature itself was not judged invalid'
+    );
+    expect((error as Error).message).toContain('--conditions=worker');
+    expect((error as Error).message).toContain(
+      "the runtime may be incompatible with the Stripe SDK's Node.js build"
+    );
+  });
+
+  it('should wrap null rejections from the Stripe SDK', async () => {
+    const mockStripe = {
+      webhooks: { constructEventAsync: vi.fn().mockRejectedValue(null) },
+    } as unknown as Stripe;
+
+    const error = await createStripeVerifier(mockStripe, 'whsec_test')('{}', headers).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+    expect((error as Error).name).toBe('StripeVerifierRuntimeError');
+  });
+
+  it('should wrap plain-object rejections that are not Stripe signature errors', async () => {
+    const mockStripe = {
+      webhooks: {
+        constructEventAsync: vi.fn().mockRejectedValue({ type: 'SomeOtherStripeError' }),
+      },
+    } as unknown as Stripe;
+
+    const error = await createStripeVerifier(mockStripe, 'whsec_test')('{}', headers).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+  });
+
+  it('should not treat a string rejection as a signature verification error', async () => {
+    const mockStripe = {
+      webhooks: { constructEventAsync: vi.fn().mockRejectedValue('not-an-object') },
+    } as unknown as Stripe;
+
+    const error = await createStripeVerifier(mockStripe, 'whsec_test')('{}', headers).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+    expect(error).not.toMatchObject({ type: 'StripeSignatureVerificationError' });
+  });
+
+  it('should rethrow Stripe signature verification errors unchanged', async () => {
+    const signatureError = signatureVerificationError('bad signature');
+    const mockStripe = {
+      webhooks: { constructEventAsync: vi.fn().mockRejectedValue(signatureError) },
+    } as unknown as Stripe;
+
+    await expect(createStripeVerifier(mockStripe, 'whsec_test')('{}', headers)).rejects.toBe(
+      signatureError
+    );
+  });
+});
+
+// Uses the real Stripe SDK, so that a change in how it reports errors is caught here
+describe('createStripeVerifier with the real Stripe SDK', () => {
+  const secret = 'whsec_kotodayori_test';
+  const stripe = new StripeSDK('sk_test_kotodayori_not_a_real_key');
+  const payload = JSON.stringify({
+    id: 'evt_test',
+    object: 'event',
+    type: 'payment_intent.succeeded',
+    data: { object: { id: 'pi_test', object: 'payment_intent' } },
+  });
+
+  it('should return the event for a valid signature', async () => {
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+
+    const result = await createStripeVerifier(stripe, secret)(payload, {
+      'stripe-signature': signature,
+    });
+
+    expect(result.event.id).toBe('evt_test');
+  });
+
+  it('should rethrow a signature mismatch as StripeSignatureVerificationError', async () => {
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+
+    const error = await createStripeVerifier(stripe, secret)(payload.replace('pi_test', 'pi_evil'), {
+      'stripe-signature': signature,
+    }).catch((err: unknown) => err);
+
+    expect(error).not.toBeInstanceOf(StripeVerifierRuntimeError);
+    expect(error).toMatchObject({ type: 'StripeSignatureVerificationError' });
+  });
+
+  it('should wrap a crypto failure (as on StackBlitz WebContainers) in StripeVerifierRuntimeError', async () => {
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    const original = crypto.timingSafeEqual;
+    const failure = new TypeError(
+      'The "buf1" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.'
+    );
+    crypto.timingSafeEqual = () => {
+      throw failure;
+    };
+    syncBuiltinESMExports();
+
+    try {
+      const error = await createStripeVerifier(stripe, secret)(payload, {
+        'stripe-signature': signature,
+      }).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(StripeVerifierRuntimeError);
+      expect(error).toMatchObject({ cause: failure });
+    } finally {
+      crypto.timingSafeEqual = original;
+      syncBuiltinESMExports();
+    }
+  });
+});
+
+describe('createStripeVerifier Stripe SDK version warning', () => {
+  async function loadFreshModule() {
+    vi.resetModules();
+    return import('../src/index.js');
+  }
+
+  function stripeWithVersion(version: unknown): Stripe {
+    return {
+      VERSION: version,
+      webhooks: { constructEventAsync: vi.fn() },
+    } as unknown as Stripe;
+  }
+
+  it('warns once per process for an unsupported Stripe SDK (older than v23)', async () => {
+    const { createStripeVerifier: create } = await loadFreshModule();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      create(stripeWithVersion('22.2.0'), 'whsec_test');
+      create(stripeWithVersion('17.0.0'), 'whsec_test');
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('Stripe SDK v22.2.0');
+      expect(warn.mock.calls[0][0]).toContain('requires stripe >= 23.0.0');
+      // This is the major release that raised the minimum, so it is no longer a forward-looking notice
+      expect(warn.mock.calls[0][0]).not.toContain('next major');
+      expect(warn.mock.calls[0][0]).not.toContain('deprecated');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('declares a stripe peer dependency whose floor matches the runtime minimum', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      peerDependencies: Record<string, string>;
+    };
+    expect(pkg.peerDependencies['stripe']).toBe('>=23.0.0');
+  });
+
+  it.each([['23.0.0'], ['24.1.0'], [undefined], ['not-a-version']])(
+    'does not warn for VERSION %s',
+    async (version) => {
+      const { createStripeVerifier: create } = await loadFreshModule();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        create(stripeWithVersion(version), 'whsec_test');
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    }
+  );
+
+  it('does not warn for a real Stripe SDK v23 instance', async () => {
+    const { createStripeVerifier: create } = await loadFreshModule();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      create(new StripeSDK('sk_test_dummy'), 'whsec_test');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

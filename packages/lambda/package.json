@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/lambda",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "description": "AWS Lambda adapter for Kotodayori Webhook Router",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -24,16 +24,16 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@kotodayori/core": "workspace:^"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.162",
+    "@types/aws-lambda": "^8.10.164",
     "tsup": "^8.5.1",
-    "typescript": "^6.0.0",
-    "vitest": "^4.1.8"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "keywords": [
     "webhook",
@@ -42,14 +42,19 @@
     "aws",
     "typescript"
   ],
+  "author": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hideokamoto/stripe-webhook-router"
+    "url": "git+https://github.com/hideokamoto/kotodayori.git",
+    "directory": "packages/lambda"
   },
-  "homepage": "https://github.com/hideokamoto/stripe-webhook-router#readme",
-  "bugs": "https://github.com/hideokamoto/stripe-webhook-router/issues"
+  "homepage": "https://github.com/hideokamoto/kotodayori#readme",
+  "bugs": "https://github.com/hideokamoto/kotodayori/issues"
 }

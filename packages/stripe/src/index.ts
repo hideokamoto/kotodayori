@@ -3,14 +3,9 @@ import type Stripe from 'stripe';
 /**
  * Maps Stripe event type strings to their corresponding event types.
  *
- * IMPORTANT: This map is MANUALLY MAINTAINED and must be updated when
- * new Stripe events are added. Run `pnpm run check-events` to detect
- * any missing or extra events compared to the installed Stripe SDK.
- *
  * @see MAINTAINING_STRIPE_EVENTMAP.md for maintenance instructions.
  */
 export type StripeEventMap = {
-  // Account events
   'account.application.authorized': Stripe.AccountApplicationAuthorizedEvent;
   'account.application.deauthorized': Stripe.AccountApplicationDeauthorizedEvent;
   'account.external_account.created': Stripe.AccountExternalAccountCreatedEvent;
@@ -18,16 +13,17 @@ export type StripeEventMap = {
   'account.external_account.updated': Stripe.AccountExternalAccountUpdatedEvent;
   'account.updated': Stripe.AccountUpdatedEvent;
 
-  // Application fee events
   'application_fee.created': Stripe.ApplicationFeeCreatedEvent;
   'application_fee.refund.updated': Stripe.ApplicationFeeRefundUpdatedEvent;
   'application_fee.refunded': Stripe.ApplicationFeeRefundedEvent;
 
-  // Balance events
+  'apps.install.created': Stripe.AppsInstallCreatedEvent;
+  'apps.install.deleted': Stripe.AppsInstallDeletedEvent;
+  'apps.install.updated': Stripe.AppsInstallUpdatedEvent;
+
   'balance.available': Stripe.BalanceAvailableEvent;
   'balance_settings.updated': Stripe.BalanceSettingsUpdatedEvent;
 
-  // Billing events
   'billing.alert.triggered': Stripe.BillingAlertTriggeredEvent;
   'billing.credit_balance_transaction.created': Stripe.BillingCreditBalanceTransactionCreatedEvent;
   'billing.credit_grant.created': Stripe.BillingCreditGrantCreatedEvent;
@@ -40,13 +36,10 @@ export type StripeEventMap = {
   'billing_portal.configuration.updated': Stripe.BillingPortalConfigurationUpdatedEvent;
   'billing_portal.session.created': Stripe.BillingPortalSessionCreatedEvent;
 
-  // Capability events
   'capability.updated': Stripe.CapabilityUpdatedEvent;
 
-  // Cash balance events
   'cash_balance.funds_available': Stripe.CashBalanceFundsAvailableEvent;
 
-  // Charge events
   'charge.captured': Stripe.ChargeCapturedEvent;
   'charge.dispute.closed': Stripe.ChargeDisputeClosedEvent;
   'charge.dispute.created': Stripe.ChargeDisputeCreatedEvent;
@@ -61,13 +54,11 @@ export type StripeEventMap = {
   'charge.succeeded': Stripe.ChargeSucceededEvent;
   'charge.updated': Stripe.ChargeUpdatedEvent;
 
-  // Checkout events
   'checkout.session.async_payment_failed': Stripe.CheckoutSessionAsyncPaymentFailedEvent;
   'checkout.session.async_payment_succeeded': Stripe.CheckoutSessionAsyncPaymentSucceededEvent;
   'checkout.session.completed': Stripe.CheckoutSessionCompletedEvent;
   'checkout.session.expired': Stripe.CheckoutSessionExpiredEvent;
 
-  // Climate events
   'climate.order.canceled': Stripe.ClimateOrderCanceledEvent;
   'climate.order.created': Stripe.ClimateOrderCreatedEvent;
   'climate.order.delayed': Stripe.ClimateOrderDelayedEvent;
@@ -76,17 +67,14 @@ export type StripeEventMap = {
   'climate.product.created': Stripe.ClimateProductCreatedEvent;
   'climate.product.pricing_updated': Stripe.ClimateProductPricingUpdatedEvent;
 
-  // Coupon events
   'coupon.created': Stripe.CouponCreatedEvent;
   'coupon.deleted': Stripe.CouponDeletedEvent;
   'coupon.updated': Stripe.CouponUpdatedEvent;
 
-  // Credit note events
   'credit_note.created': Stripe.CreditNoteCreatedEvent;
   'credit_note.updated': Stripe.CreditNoteUpdatedEvent;
   'credit_note.voided': Stripe.CreditNoteVoidedEvent;
 
-  // Customer events
   'customer.created': Stripe.CustomerCreatedEvent;
   'customer.deleted': Stripe.CustomerDeletedEvent;
   'customer.discount.created': Stripe.CustomerDiscountCreatedEvent;
@@ -110,24 +98,25 @@ export type StripeEventMap = {
   'customer.updated': Stripe.CustomerUpdatedEvent;
   'customer_cash_balance_transaction.created': Stripe.CustomerCashBalanceTransactionCreatedEvent;
 
-  // Entitlements events
   'entitlements.active_entitlement_summary.updated': Stripe.EntitlementsActiveEntitlementSummaryUpdatedEvent;
 
-  // File events
   'file.created': Stripe.FileCreatedEvent;
 
-  // Financial Connections events
   'financial_connections.account.account_numbers_updated': Stripe.FinancialConnectionsAccountAccountNumbersUpdatedEvent;
   'financial_connections.account.created': Stripe.FinancialConnectionsAccountCreatedEvent;
   'financial_connections.account.deactivated': Stripe.FinancialConnectionsAccountDeactivatedEvent;
   'financial_connections.account.disconnected': Stripe.FinancialConnectionsAccountDisconnectedEvent;
+  'financial_connections.account.expected_deactivation_date_updated': Stripe.FinancialConnectionsAccountExpectedDeactivationDateUpdatedEvent;
   'financial_connections.account.reactivated': Stripe.FinancialConnectionsAccountReactivatedEvent;
   'financial_connections.account.refreshed_balance': Stripe.FinancialConnectionsAccountRefreshedBalanceEvent;
   'financial_connections.account.refreshed_ownership': Stripe.FinancialConnectionsAccountRefreshedOwnershipEvent;
   'financial_connections.account.refreshed_transactions': Stripe.FinancialConnectionsAccountRefreshedTransactionsEvent;
+  'financial_connections.account.supported_payment_method_types_updated': Stripe.FinancialConnectionsAccountSupportedPaymentMethodTypesUpdatedEvent;
   'financial_connections.account.upcoming_account_number_expiry': Stripe.FinancialConnectionsAccountUpcomingAccountNumberExpiryEvent;
+  'financial_connections.account.upcoming_deactivation': Stripe.FinancialConnectionsAccountUpcomingDeactivationEvent;
+  'financial_connections.authorization.expected_deactivation_date_updated': Stripe.FinancialConnectionsAuthorizationExpectedDeactivationDateUpdatedEvent;
+  'financial_connections.authorization.upcoming_deactivation': Stripe.FinancialConnectionsAuthorizationUpcomingDeactivationEvent;
 
-  // Identity events
   'identity.verification_session.canceled': Stripe.IdentityVerificationSessionCanceledEvent;
   'identity.verification_session.created': Stripe.IdentityVerificationSessionCreatedEvent;
   'identity.verification_session.processing': Stripe.IdentityVerificationSessionProcessingEvent;
@@ -135,7 +124,6 @@ export type StripeEventMap = {
   'identity.verification_session.requires_input': Stripe.IdentityVerificationSessionRequiresInputEvent;
   'identity.verification_session.verified': Stripe.IdentityVerificationSessionVerifiedEvent;
 
-  // Invoice events
   'invoice.created': Stripe.InvoiceCreatedEvent;
   'invoice.deleted': Stripe.InvoiceDeletedEvent;
   'invoice.finalization_failed': Stripe.InvoiceFinalizationFailedEvent;
@@ -157,7 +145,6 @@ export type StripeEventMap = {
   'invoiceitem.created': Stripe.InvoiceItemCreatedEvent;
   'invoiceitem.deleted': Stripe.InvoiceItemDeletedEvent;
 
-  // Issuing events
   'issuing_authorization.created': Stripe.IssuingAuthorizationCreatedEvent;
   'issuing_authorization.request': Stripe.IssuingAuthorizationRequestEvent;
   'issuing_authorization.updated': Stripe.IssuingAuthorizationUpdatedEvent;
@@ -181,10 +168,8 @@ export type StripeEventMap = {
   'issuing_transaction.purchase_details_receipt_updated': Stripe.IssuingTransactionPurchaseDetailsReceiptUpdatedEvent;
   'issuing_transaction.updated': Stripe.IssuingTransactionUpdatedEvent;
 
-  // Mandate events
   'mandate.updated': Stripe.MandateUpdatedEvent;
 
-  // Payment intent events
   'payment_intent.amount_capturable_updated': Stripe.PaymentIntentAmountCapturableUpdatedEvent;
   'payment_intent.canceled': Stripe.PaymentIntentCanceledEvent;
   'payment_intent.created': Stripe.PaymentIntentCreatedEvent;
@@ -194,17 +179,14 @@ export type StripeEventMap = {
   'payment_intent.requires_action': Stripe.PaymentIntentRequiresActionEvent;
   'payment_intent.succeeded': Stripe.PaymentIntentSucceededEvent;
 
-  // Payment link events
   'payment_link.created': Stripe.PaymentLinkCreatedEvent;
   'payment_link.updated': Stripe.PaymentLinkUpdatedEvent;
 
-  // Payment method events
   'payment_method.attached': Stripe.PaymentMethodAttachedEvent;
   'payment_method.automatically_updated': Stripe.PaymentMethodAutomaticallyUpdatedEvent;
   'payment_method.detached': Stripe.PaymentMethodDetachedEvent;
   'payment_method.updated': Stripe.PaymentMethodUpdatedEvent;
 
-  // Payout events
   'payout.canceled': Stripe.PayoutCanceledEvent;
   'payout.created': Stripe.PayoutCreatedEvent;
   'payout.failed': Stripe.PayoutFailedEvent;
@@ -212,51 +194,41 @@ export type StripeEventMap = {
   'payout.reconciliation_completed': Stripe.PayoutReconciliationCompletedEvent;
   'payout.updated': Stripe.PayoutUpdatedEvent;
 
-  // Person events
   'person.created': Stripe.PersonCreatedEvent;
   'person.deleted': Stripe.PersonDeletedEvent;
   'person.updated': Stripe.PersonUpdatedEvent;
 
-  // Plan events
   'plan.created': Stripe.PlanCreatedEvent;
   'plan.deleted': Stripe.PlanDeletedEvent;
   'plan.updated': Stripe.PlanUpdatedEvent;
 
-  // Price events
   'price.created': Stripe.PriceCreatedEvent;
   'price.deleted': Stripe.PriceDeletedEvent;
   'price.updated': Stripe.PriceUpdatedEvent;
 
-  // Product events
   'product.created': Stripe.ProductCreatedEvent;
   'product.deleted': Stripe.ProductDeletedEvent;
   'product.updated': Stripe.ProductUpdatedEvent;
 
-  // Promotion code events
   'promotion_code.created': Stripe.PromotionCodeCreatedEvent;
   'promotion_code.updated': Stripe.PromotionCodeUpdatedEvent;
 
-  // Quote events
   'quote.accepted': Stripe.QuoteAcceptedEvent;
   'quote.canceled': Stripe.QuoteCanceledEvent;
   'quote.created': Stripe.QuoteCreatedEvent;
   'quote.finalized': Stripe.QuoteFinalizedEvent;
 
-  // Radar events
   'radar.early_fraud_warning.created': Stripe.RadarEarlyFraudWarningCreatedEvent;
   'radar.early_fraud_warning.updated': Stripe.RadarEarlyFraudWarningUpdatedEvent;
 
-  // Refund events
   'refund.created': Stripe.RefundCreatedEvent;
   'refund.failed': Stripe.RefundFailedEvent;
   'refund.updated': Stripe.RefundUpdatedEvent;
 
-  // Reporting events
   'reporting.report_run.failed': Stripe.ReportingReportRunFailedEvent;
   'reporting.report_run.succeeded': Stripe.ReportingReportRunSucceededEvent;
   'reporting.report_type.updated': Stripe.ReportingReportTypeUpdatedEvent;
 
-  // Reserve events
   'reserve.hold.created': Stripe.ReserveHoldCreatedEvent;
   'reserve.hold.updated': Stripe.ReserveHoldUpdatedEvent;
   'reserve.plan.created': Stripe.ReservePlanCreatedEvent;
@@ -265,21 +237,17 @@ export type StripeEventMap = {
   'reserve.plan.updated': Stripe.ReservePlanUpdatedEvent;
   'reserve.release.created': Stripe.ReserveReleaseCreatedEvent;
 
-  // Review events
   'review.closed': Stripe.ReviewClosedEvent;
   'review.opened': Stripe.ReviewOpenedEvent;
 
-  // Setup intent events
   'setup_intent.canceled': Stripe.SetupIntentCanceledEvent;
   'setup_intent.created': Stripe.SetupIntentCreatedEvent;
   'setup_intent.requires_action': Stripe.SetupIntentRequiresActionEvent;
   'setup_intent.setup_failed': Stripe.SetupIntentSetupFailedEvent;
   'setup_intent.succeeded': Stripe.SetupIntentSucceededEvent;
 
-  // Sigma events
   'sigma.scheduled_query_run.created': Stripe.SigmaScheduledQueryRunCreatedEvent;
 
-  // Source events
   'source.canceled': Stripe.SourceCanceledEvent;
   'source.chargeable': Stripe.SourceChargeableEvent;
   'source.failed': Stripe.SourceFailedEvent;
@@ -288,7 +256,6 @@ export type StripeEventMap = {
   'source.transaction.created': Stripe.SourceTransactionCreatedEvent;
   'source.transaction.updated': Stripe.SourceTransactionUpdatedEvent;
 
-  // Subscription schedule events
   'subscription_schedule.aborted': Stripe.SubscriptionScheduleAbortedEvent;
   'subscription_schedule.canceled': Stripe.SubscriptionScheduleCanceledEvent;
   'subscription_schedule.completed': Stripe.SubscriptionScheduleCompletedEvent;
@@ -297,36 +264,30 @@ export type StripeEventMap = {
   'subscription_schedule.released': Stripe.SubscriptionScheduleReleasedEvent;
   'subscription_schedule.updated': Stripe.SubscriptionScheduleUpdatedEvent;
 
-  // Tax events
   'tax.settings.updated': Stripe.TaxSettingsUpdatedEvent;
   'tax_rate.created': Stripe.TaxRateCreatedEvent;
   'tax_rate.updated': Stripe.TaxRateUpdatedEvent;
 
-  // Terminal events
   'terminal.reader.action_failed': Stripe.TerminalReaderActionFailedEvent;
   'terminal.reader.action_succeeded': Stripe.TerminalReaderActionSucceededEvent;
   'terminal.reader.action_updated': Stripe.TerminalReaderActionUpdatedEvent;
 
-  // Test helpers events
   'test_helpers.test_clock.advancing': Stripe.TestHelpersTestClockAdvancingEvent;
   'test_helpers.test_clock.created': Stripe.TestHelpersTestClockCreatedEvent;
   'test_helpers.test_clock.deleted': Stripe.TestHelpersTestClockDeletedEvent;
   'test_helpers.test_clock.internal_failure': Stripe.TestHelpersTestClockInternalFailureEvent;
   'test_helpers.test_clock.ready': Stripe.TestHelpersTestClockReadyEvent;
 
-  // Top-up events
   'topup.canceled': Stripe.TopupCanceledEvent;
   'topup.created': Stripe.TopupCreatedEvent;
   'topup.failed': Stripe.TopupFailedEvent;
   'topup.reversed': Stripe.TopupReversedEvent;
   'topup.succeeded': Stripe.TopupSucceededEvent;
 
-  // Transfer events
   'transfer.created': Stripe.TransferCreatedEvent;
   'transfer.reversed': Stripe.TransferReversedEvent;
   'transfer.updated': Stripe.TransferUpdatedEvent;
 
-  // Treasury events
   'treasury.credit_reversal.created': Stripe.TreasuryCreditReversalCreatedEvent;
   'treasury.credit_reversal.posted': Stripe.TreasuryCreditReversalPostedEvent;
   'treasury.debit_reversal.completed': Stripe.TreasuryDebitReversalCompletedEvent;
@@ -374,15 +335,17 @@ export type StripeEventType<T extends StripeEventName> = StripeEventMap[T];
  */
 export type { Stripe };
 
-// Re-export core types and classes
 import { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Verifier, type VerifyResult } from '@kotodayori/core';
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Verifier, type VerifyResult };
 
 /**
  * Type-safe Stripe Webhook Router
  * Uses Stripe's event types for full type inference
+ *
+ * @typeParam TContext - Per-dispatch context forwarded to handlers (e.g. Hono's `c` on
+ *   Cloudflare Workers, so handlers can reach `c.env` bindings). Defaults to `unknown`.
  */
-export class StripeWebhookRouter extends WebhookRouter<StripeEventMap> {}
+export class StripeWebhookRouter<TContext = unknown> extends WebhookRouter<StripeEventMap, TContext> {}
 
 /**
  * Creates a Stripe webhook verifier function
@@ -397,8 +360,14 @@ export class StripeWebhookRouter extends WebhookRouter<StripeEventMap> {}
  * be used there. `constructEventAsync` runs fine on Node.js too, making this a
  * single verifier that works across all supported runtimes.
  *
+ * Signature mismatches, expired timestamps and malformed headers are rethrown as Stripe's
+ * `StripeSignatureVerificationError`. Any other error from the Stripe SDK (for example a
+ * runtime whose `node:crypto` is incompatible with it) is wrapped in
+ * {@link StripeVerifierRuntimeError}, with the original error as `cause`.
+ *
  * @param stripe - Pre-configured Stripe instance
  * @param webhookSecret - Stripe webhook secret (starts with 'whsec_')
+ * @param options - Optional verifier settings (for example signature timestamp tolerance)
  * @returns A Verifier function compatible with all Kotodayori adapters
  *
  * @example
@@ -437,12 +406,23 @@ export class StripeWebhookRouter extends WebhookRouter<StripeEventMap> {}
  * }));
  * ```
  */
+export interface CreateStripeVerifierOptions {
+  /**
+   * Seconds of clock skew allowed when validating the `Stripe-Signature` timestamp.
+   * When omitted, Stripe's SDK default tolerance is used.
+   */
+  tolerance?: number;
+}
+
 export function createStripeVerifier(
   stripe: Stripe,
-  webhookSecret: string
+  webhookSecret: string,
+  options?: CreateStripeVerifierOptions
 ): Verifier<Stripe.Event> {
+  warnIfUnsupportedStripeVersion(stripe);
+
   return async (
-    payload: string | Buffer,
+    payload: string | Uint8Array,
     headers: Record<string, string | undefined>
   ): Promise<VerifyResult<Stripe.Event>> => {
     const signature = headers['stripe-signature'];
@@ -451,12 +431,96 @@ export function createStripeVerifier(
       throw new Error('Missing stripe-signature header');
     }
 
-    const event = await stripe.webhooks.constructEventAsync(
-      payload,
-      signature,
-      webhookSecret
-    );
+    let event: Stripe.Event;
+    try {
+      const constructArgs: [string | Uint8Array, string, string, number?] = [
+        payload,
+        signature,
+        webhookSecret,
+      ];
+      if (options?.tolerance !== undefined) {
+        constructArgs.push(options.tolerance);
+      }
+      event = await stripe.webhooks.constructEventAsync(...constructArgs);
+    } catch (err) {
+      if (isStripeSignatureVerificationError(err)) {
+        throw err;
+      }
+      throw new StripeVerifierRuntimeError(err);
+    }
 
     return { event };
   };
+}
+
+/** The lowest `stripe` major version this package supports (also the floor of the `stripe` peer dependency) */
+const MIN_STRIPE_VERSION = 23;
+
+let hasWarnedUnsupportedStripeVersion = false;
+
+/**
+ * Warns once per process when the Stripe SDK is older than the minimum supported version, for
+ * example when peer dependency warnings were ignored. `stripe.VERSION` exists on instances from
+ * Stripe SDK v17 onward; when it is missing or unparseable (for example a mocked instance),
+ * nothing is logged.
+ */
+function warnIfUnsupportedStripeVersion(stripe: Stripe): void {
+  if (hasWarnedUnsupportedStripeVersion) {
+    return;
+  }
+  const version = (stripe as { VERSION?: unknown }).VERSION;
+  if (typeof version !== 'string') {
+    return;
+  }
+  const major = Number.parseInt(version, 10);
+  if (Number.isNaN(major) || major >= MIN_STRIPE_VERSION) {
+    return;
+  }
+  hasWarnedUnsupportedStripeVersion = true;
+  console.warn(
+    `[@kotodayori/stripe] Stripe SDK v${version} is not supported by this version of @kotodayori/stripe, ` +
+      `which requires stripe >= ${MIN_STRIPE_VERSION}.0.0. ` +
+      `Event types added in Stripe SDK v${MIN_STRIPE_VERSION} are missing from older SDKs.`
+  );
+}
+
+/**
+ * Checks for Stripe's `StripeSignatureVerificationError` by its `type` field rather than
+ * `instanceof`: the Node.js and web-standard builds of the Stripe SDK define separate classes.
+ */
+function isStripeSignatureVerificationError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'StripeSignatureVerificationError'
+  );
+}
+
+/**
+ * Thrown by {@link createStripeVerifier} when the Stripe SDK fails for a reason other than
+ * signature verification, for example when the runtime's `node:crypto` is incompatible with
+ * the Stripe SDK's Node.js build. The original error is kept as `cause`.
+ *
+ * Signature mismatches, expired timestamps and malformed `Stripe-Signature` headers are not
+ * wrapped: they are rethrown as Stripe's own `StripeSignatureVerificationError`.
+ *
+ * @example
+ * On StackBlitz WebContainers, the Stripe SDK's Node.js build throws from
+ * `crypto.timingSafeEqual` while comparing signatures. Running Node.js with
+ * `--conditions=worker` makes the SDK load its web-standard build, which does not use
+ * `node:crypto`.
+ */
+export class StripeVerifierRuntimeError extends Error {
+  override readonly name = 'StripeVerifierRuntimeError';
+
+  constructor(cause: unknown) {
+    const original = cause instanceof Error ? cause.message : String(cause);
+    super(
+      `Stripe webhook verification failed with an error that is not a signature verification failure: ${original}\n` +
+        'The signature itself was not judged invalid. If this error comes from crypto or buffer handling, ' +
+        "the runtime may be incompatible with the Stripe SDK's Node.js build. On StackBlitz WebContainers, " +
+        "run Node.js with `--conditions=worker` so the Stripe SDK loads its web-standard build.",
+      { cause }
+    );
+  }
 }

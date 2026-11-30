@@ -7,20 +7,32 @@
 
 A Hono-inspired, type-safe webhook routing library for TypeScript.
 
+![`npx create-kotodayori` scaffolding a project and a signed webhook reaching its handler with HTTP 200](assets/demo-scaffold.gif)
+
 ## Overview
 
 Kotodayori provides a clean, type-safe API for handling webhooks from any event source. It features a modular architecture with adapters for popular frameworks and platforms, and a pluggable verifier system for signature validation.
 
 > **Languages / 日本語**: Japanese package READMEs are available for [`@kotodayori/core`](./packages/core/README.ja.md) and [`@kotodayori/stripe`](./packages/stripe/README.ja.md).
 
+## Try it in your browser
+
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/hideokamoto/kotodayori/tree/main/examples/stackblitz-demo?file=src/router.ts)
+
+The [StackBlitz demo](./examples/stackblitz-demo) signs fake Stripe events and sends them to a Kotodayori webhook endpoint, so you can watch routing and signature verification without a Stripe account. Edit `src/router.ts` to try your own handlers.
+
+Not using Stripe? The [custom webhooks demo](./examples/custom-webhooks-demo) uses the generic `WebhookRouter` with hand-written verifiers for CircleCI and LINE, including a LINE request that carries several events ([open in StackBlitz](https://stackblitz.com/github/hideokamoto/kotodayori/tree/main/examples/custom-webhooks-demo?file=src/routers.ts)).
+
 ## Features
 
 - **Type-Safe**: Full TypeScript support with generic event type definitions
-- **Framework Adapters**: Built-in support for Hono, Express, AWS Lambda, and EventBridge
+- **Framework Adapters**: Built-in support for Hono, Express, AWS Lambda, EventBridge, and any Web-standard `Request`/`Response` runtime (Cloudflare Workers, Bun, Deno, Next.js App Router, React Router)
 - **Pluggable Verification**: Bring your own verifier for any webhook provider
 - **Middleware Support**: Add cross-cutting concerns with middleware
 - **Flexible Routing**: Group handlers, mount nested routers, and fanout patterns
 - **Stripe Support**: First-class support for all 253+ Stripe event types
+
+![`router.on('...')` event name autocomplete and a typo caught as a compile error](assets/demo-typesafety.gif)
 
 ## Packages
 
@@ -30,6 +42,7 @@ Kotodayori provides a clean, type-safe API for handling webhooks from any event 
 | [`@kotodayori/stripe`](./packages/stripe) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Fstripe.svg)](https://www.npmjs.com/package/@kotodayori/stripe) | Stripe-specific type definitions, router, and verifier |
 | [`@kotodayori/zod`](./packages/zod) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Fzod.svg)](https://www.npmjs.com/package/@kotodayori/zod) | Zod schema validation helpers |
 | [`@kotodayori/hono`](./packages/hono) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Fhono.svg)](https://www.npmjs.com/package/@kotodayori/hono) | Hono framework adapter |
+| [`@kotodayori/fetch`](./packages/fetch) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Ffetch.svg)](https://www.npmjs.com/package/@kotodayori/fetch) | Web-standard `Request`/`Response` adapter (Workers, Bun, Deno, Next.js, React Router) |
 | [`@kotodayori/express`](./packages/express) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Fexpress.svg)](https://www.npmjs.com/package/@kotodayori/express) | Express framework adapter |
 | [`@kotodayori/lambda`](./packages/lambda) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Flambda.svg)](https://www.npmjs.com/package/@kotodayori/lambda) | AWS Lambda adapter |
 | [`@kotodayori/eventbridge`](./packages/eventbridge) | [![npm](https://img.shields.io/npm/v/%40kotodayori%2Feventbridge.svg)](https://www.npmjs.com/package/@kotodayori/eventbridge) | AWS EventBridge adapter |
@@ -44,9 +57,14 @@ Runnable sample apps live under [`examples/`](./examples/README.md): `sample-hon
 - Root [`AGENTS.md`](./AGENTS.md) — short always-on context when working in this repository.
 - **Distributable skill `kotodayori-webhooks`**: lives under [`skills/kotodayori-webhooks/SKILL.md`](./skills/kotodayori-webhooks/SKILL.md) in the [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) layout so you can install it with the official CLI or `gh` — see [`skills/README.md`](./skills/README.md).
 
+- **Distributable skill `create-kotodayori`**: [`skills/create-kotodayori/SKILL.md`](./skills/create-kotodayori/SKILL.md) teaches an agent to run the scaffolding CLI safely (preview first, ask before installing or calling the Stripe CLI). The docs site also serves it at `/skill.md` and `/.well-known/agent-skills/index.json`.
+
 ```bash
 npx skills add hideokamoto/kotodayori --skill kotodayori-webhooks -y
+npx skills add hideokamoto/kotodayori --skill create-kotodayori -y
 ```
+
+When you change the `create-kotodayori` CLI (flags, accepted values, `engines.node`), update `skills/create-kotodayori/SKILL.md` in the same pull request. `packages/create-kotodayori/src/skill.test.ts` fails when they drift apart.
 
 ## Getting Started
 
@@ -81,7 +99,7 @@ pnpm add @kotodayori/stripe @kotodayori/express stripe
 pnpm add @kotodayori/stripe @kotodayori/lambda stripe
 
 # For custom webhooks (without Stripe)
-pnpm add @kotodayori/core @kotodayori/hono  # or @kotodayori/express, @kotodayori/lambda
+pnpm add @kotodayori/core @kotodayori/hono  # or @kotodayori/fetch, @kotodayori/express, @kotodayori/lambda
 ```
 
 ## Quick Start (Stripe)
@@ -113,6 +131,16 @@ app.post('/webhook', honoAdapter(router, {
 }));
 
 export default app;
+```
+
+On Cloudflare Workers, Bun, and Deno the `export default app` module *is* the server entry point. On Node.js nothing listens until you hand `app.fetch` to [`@hono/node-server`](https://github.com/honojs/node-server):
+
+```typescript
+// src/server.ts — run with `tsx src/server.ts` or `node dist/server.js`
+import { serve } from '@hono/node-server';
+import app from './index.js';
+
+serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3000) });
 ```
 
 ### With Express
@@ -207,7 +235,8 @@ function createGitHubVerifier(secret: string): Verifier {
       throw new Error('Invalid signature');
     }
 
-    const body = JSON.parse(payload.toString());
+    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+    const body = JSON.parse(text);
     return {
       event: {
         id: headers['x-github-delivery'] ?? crypto.randomUUID(),
@@ -402,6 +431,7 @@ kotodayori/
 │   ├── core/          # Core routing logic and Verifier type
 │   ├── stripe/        # Stripe type definitions and verifier
 │   ├── hono/          # Hono adapter
+│   ├── fetch/         # Web-standard fetch adapter
 │   ├── express/       # Express adapter
 │   ├── lambda/        # AWS Lambda adapter
 │   └── eventbridge/   # AWS EventBridge adapter
@@ -424,7 +454,7 @@ See [MAINTAINING_STRIPE_EVENTMAP.md](packages/stripe/MAINTAINING_STRIPE_EVENTMAP
 
 - Node.js >= 18
 - TypeScript >= 5.3
-- Stripe SDK >= 17.0.0 (for `@kotodayori/stripe`)
+- Stripe SDK >= 23.0.0 (for `@kotodayori/stripe`)
 
 ## License
 

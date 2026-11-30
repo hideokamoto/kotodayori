@@ -1,13 +1,51 @@
 import type { EventBridgeEvent, Context } from 'aws-lambda';
-import type { WebhookDispatcher, WebhookEvent } from '@kotodayori/core';
+import {
+  contextProvider,
+  dispatchWithContext,
+  type ContextFactory,
+  type ContextFactoryOption,
+  type WebhookDispatcher,
+  type WebhookEvent,
+} from '@kotodayori/core';
 
 /**
  * Options for the EventBridge adapter
  */
-export interface EventBridgeAdapterOptions {
+export interface EventBridgeAdapterOptions<TContext = EventBridgeInvocation> {
   /** Custom error handler */
-  onError?: (error: Error, event: WebhookEvent) => void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+  /**
+   * Builds the per-invocation context passed to handlers as their second argument.
+   * Defaults to `{ event, context }` (an {@link EventBridgeInvocation}). Required when
+   * the router's context type is not satisfied by `EventBridgeInvocation`. Errors are
+   * handled like handler errors.
+   */
+  createContext?: ContextFactory<[event: EventBridgeEvent<string, unknown>, context: Context], TContext>;
 }
+
+/**
+ * The default per-invocation context: the EventBridge event and the Lambda context
+ */
+export interface EventBridgeInvocation {
+  event: EventBridgeEvent<string, unknown>;
+  context: Context;
+}
+
+/**
+ * Options argument for a router with context `TContext`: optional when
+ * `EventBridgeInvocation` already satisfies `TContext`, and otherwise required
+ * with `createContext`.
+ */
+export type EventBridgeAdapterOptionsArgs<TContext> = [EventBridgeInvocation] extends [TContext]
+  ? [options?: EventBridgeAdapterOptions<TContext>]
+  : [
+      options: Omit<EventBridgeAdapterOptions<TContext>, 'createContext'> &
+        ContextFactoryOption<
+          EventBridgeInvocation,
+          TContext,
+          [event: EventBridgeEvent<string, unknown>, context: Context]
+        >,
+    ];
 
 /**
  * Creates an AWS Lambda handler for processing webhook events from EventBridge
@@ -19,25 +57,24 @@ export interface EventBridgeAdapterOptions {
  * @param options - Adapter options
  * @returns Lambda handler function
  */
-export function eventBridgeAdapter(
-  router: WebhookDispatcher,
-  options: EventBridgeAdapterOptions = {}
+export function eventBridgeAdapter<TContext = unknown>(
+  router: WebhookDispatcher<WebhookEvent, TContext>,
+  ...[options = {}]: EventBridgeAdapterOptionsArgs<NoInfer<TContext>>
 ): (event: EventBridgeEvent<string, unknown>, context: Context) => Promise<void> {
+  const { onError, createContext } = options as EventBridgeAdapterOptions<TContext>;
+
   return async (
     eventBridgeEvent: EventBridgeEvent<string, unknown>,
-    _context: Context
+    lambdaContext: Context
   ): Promise<void> => {
-    // Validate and extract the webhook event from the EventBridge detail
     const detail = eventBridgeEvent.detail;
 
-    // Type validation for required fields
     if (typeof detail !== 'object' || detail === null) {
       throw new Error('Invalid event detail: must be an object');
     }
 
     const detailObj = detail as Record<string, unknown>;
 
-    // Validate required fields
     if (!detailObj['id'] || typeof detailObj['id'] !== 'string') {
       throw new Error('Invalid event detail: missing or invalid "id" field');
     }
@@ -46,19 +83,25 @@ export function eventBridgeAdapter(
       throw new Error('Invalid event detail: missing or invalid "type" field');
     }
 
-    if (!detailObj['data'] || typeof detailObj['data'] !== 'object' || detailObj['data'] === null) {
+    const data = detailObj['data'];
+    if (typeof data !== 'object' || data === null || !('object' in data)) {
       throw new Error('Invalid event detail: missing or invalid "data" field');
     }
 
     const webhookEvent = detail as WebhookEvent;
 
     try {
-      await router.dispatch(webhookEvent);
+      const invocation: EventBridgeInvocation = { event: eventBridgeEvent, context: lambdaContext };
+      await dispatchWithContext(
+        router,
+        webhookEvent,
+        contextProvider(createContext, [eventBridgeEvent, lambdaContext], invocation)
+      );
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
 
-      if (options.onError) {
-        options.onError(error, webhookEvent);
+      if (onError) {
+        await onError(error, webhookEvent);
       }
 
       throw error;
@@ -66,5 +109,4 @@ export function eventBridgeAdapter(
   };
 }
 
-// Re-export core types
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';
