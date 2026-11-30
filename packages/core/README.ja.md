@@ -125,7 +125,7 @@ router.on(['order.created', 'order.updated'], async (event) => {
 
 #### `use(middleware)`
 
-イベントハンドラーの前に実行されるミドルウェアを登録します。
+イベントハンドラーの前に実行されるミドルウェアを登録します。`next()` を呼ばずに return すると、その配送は受信済みになります。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
 
 ```typescript
 router.use(async (event, next) => {
@@ -182,6 +182,8 @@ router.fanout('user.created', [
 **戦略:**
 - `all-or-nothing`（デフォルト）: すべてのハンドラーが成功する必要があり、失敗すると操作全体が失敗します
 - `best-effort`: 一部のハンドラーが失敗してもハンドラーの実行を続行します
+
+`all-or-nothing` は、すでに開始したハンドラーをキャンセルしません。
 
 #### `dispatch(event)`
 

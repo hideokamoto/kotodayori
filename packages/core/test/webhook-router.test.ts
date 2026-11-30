@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { WebhookRouter, consoleLogger, silentLogger, dispatchWithContext, contextProvider, type DefaultEventMap, type Logger, type WebhookEvent } from '../src/index.js';
+import { WebhookRouter, consoleLogger, silentLogger, dispatchWithContext, contextProvider, type DefaultEventMap, type FanoutStrategy, type Logger, type WebhookEvent } from '../src/index.js';
 
 describe('WebhookRouter', () => {
   describe('instantiation', () => {
@@ -693,6 +693,28 @@ describe('WebhookRouter', () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0]?.message).toBe('string error');
+    });
+
+    it('passes a thrown non-Error object to fanout onError as the Error cause', async () => {
+      const router = new WebhookRouter();
+      const thrown = { code: 'NOPE' };
+      const errors: Error[] = [];
+
+      router.fanout('payment_intent.succeeded', [async () => {
+        throw thrown;
+      }], {
+        strategy: 'best-effort',
+        onError: (error) => errors.push(error),
+      });
+
+      await router.dispatch({
+        id: 'evt_obj_err',
+        type: 'payment_intent.succeeded',
+        data: { object: { id: 'pi_obj_err' } },
+      });
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.cause).toBe(thrown);
     });
   });
 
@@ -1599,6 +1621,383 @@ describe('WebhookRouter', () => {
       const getContext = contextProvider(undefined, [], native);
 
       expect(await getContext()).toBe(native);
+    });
+  });
+
+  describe('contract', () => {
+    const payment = {
+      id: 'evt_pay',
+      type: 'payment.succeeded',
+      data: { object: { id: 'pi_1' } },
+    };
+
+    it('runs child middleware registered before route only for the prefixed event', async () => {
+      const onUnhandled = vi.fn().mockResolvedValue(undefined);
+      const parent = new WebhookRouter({ logger: silentLogger, onUnhandled });
+      const child = new WebhookRouter();
+      const seen: string[] = [];
+      child.use(async (event, next) => {
+        seen.push(event.type);
+        await next();
+      });
+      const handler = vi.fn().mockResolvedValue(undefined);
+      child.on('subscription.created', handler);
+      parent.route('customer', child);
+
+      const created = {
+        id: 'evt_sub',
+        type: 'customer.subscription.created',
+        data: { object: { id: 'sub_1' } },
+      };
+      await parent.dispatch(created);
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(handler).toHaveBeenCalledWith(created);
+      expect(seen).toEqual(['customer.subscription.created']);
+
+      const updated = {
+        id: 'evt_upd',
+        type: 'customer.updated',
+        data: { object: {} },
+      };
+      await parent.dispatch(updated);
+      await parent.dispatch({ id: 'evt_inv', type: 'invoice.paid', data: { object: {} } });
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(seen).toEqual(['customer.subscription.created']);
+      expect(onUnhandled).toHaveBeenCalledTimes(2);
+      expect(onUnhandled).toHaveBeenCalledWith(updated);
+    });
+
+    it('runs handlers added on the child after route', async () => {
+      const onUnhandled = vi.fn().mockResolvedValue(undefined);
+      const parent = new WebhookRouter({ logger: silentLogger, onUnhandled });
+      const child = new WebhookRouter();
+      parent.route('customer', child);
+      const handler = vi.fn().mockResolvedValue(undefined);
+      child.on('subscription.created', handler);
+
+      const created = {
+        id: 'evt_sub',
+        type: 'customer.subscription.created',
+        data: { object: { id: 'sub_1' } },
+      };
+      await parent.dispatch(created);
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(handler).toHaveBeenCalledWith(created);
+      expect(onUnhandled).not.toHaveBeenCalled();
+    });
+
+    it('runs child middleware added after route only for that prefix', async () => {
+      const parent = new WebhookRouter<DefaultEventMap, { db: string }>({ logger: silentLogger });
+      const child = new WebhookRouter<DefaultEventMap, { db: string }>();
+      parent.route('customer', child);
+
+      let seenContext: { db: string } | undefined;
+      const seen: string[] = [];
+      child.use(async (event, next, context) => {
+        seen.push(event.type);
+        seenContext = context;
+        await next();
+      });
+      const handler = vi.fn().mockResolvedValue(undefined);
+      child.on('created', handler);
+
+      const created = { id: 'evt_c', type: 'customer.created', data: { object: {} } };
+      await parent.dispatch(created, { db: 'd1' });
+      await parent.dispatch({ id: 'evt_i', type: 'invoice.paid', data: { object: {} } }, { db: 'd1' });
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(handler).toHaveBeenCalledWith(created, { db: 'd1' });
+      expect(seen).toEqual(['customer.created']);
+      expect(seenContext).toEqual({ db: 'd1' });
+    });
+
+    it('runs mounted router middleware only for the prefixed event', async () => {
+      const parent = new WebhookRouter({ logger: silentLogger });
+      const paymentRouter = new WebhookRouter();
+      const seen: string[] = [];
+
+      parent.use(async (event, next) => {
+        seen.push(`parent:${event.type}`);
+        await next();
+      });
+      paymentRouter.use(async (event, next) => {
+        seen.push(`child:${event.type}`);
+        await next();
+      });
+      const handler = vi.fn(async (event: WebhookEvent) => {
+        seen.push(`handler:${event.type}`);
+      });
+      paymentRouter.on('succeeded', handler);
+      parent.route('payment', paymentRouter);
+
+      await parent.dispatch(payment);
+      await parent.dispatch({ id: 'evt_user', type: 'user.created', data: { object: {} } });
+
+      expect(handler).toHaveBeenCalledOnce();
+      expect(handler).toHaveBeenCalledWith(payment);
+      expect(seen).toEqual([
+        'parent:payment.succeeded',
+        'child:payment.succeeded',
+        'handler:payment.succeeded',
+        'parent:user.created',
+      ]);
+    });
+
+    it('runs a child twice when route is called twice with that child', async () => {
+      const parent = new WebhookRouter({ logger: silentLogger });
+      const child = new WebhookRouter();
+      const handler = vi.fn().mockResolvedValue(undefined);
+      child.on('succeeded', handler);
+      parent.route('payment', child);
+      parent.route('payment', child);
+
+      await parent.dispatch(payment);
+
+      expect(handler).toHaveBeenCalledTimes(2);
+      expect(handler).toHaveBeenNthCalledWith(1, payment);
+      expect(handler).toHaveBeenNthCalledWith(2, payment);
+    });
+
+    it('does not run a same-type handler registered during dispatch', async () => {
+      const router = new WebhookRouter({ logger: silentLogger });
+      const second = vi.fn().mockResolvedValue(undefined);
+      router.on('payment.succeeded', async () => {
+        router.on('payment.succeeded', second);
+      });
+
+      await router.dispatch(payment);
+      expect(second).not.toHaveBeenCalled();
+
+      await router.dispatch(payment);
+      expect(second).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledWith(payment);
+    });
+
+    it('treats an empty fanout as unhandled', async () => {
+      const onUnhandled = vi.fn().mockResolvedValue(undefined);
+      const logger: Logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const router = new WebhookRouter({ logger, onUnhandled });
+
+      const result = router.fanout('payment.succeeded', []);
+
+      expect(result).toBe(router);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'WebhookRouter.fanout(): Empty handlers array passed. No handlers registered.'
+      );
+      await expect(router.dispatch(payment)).resolves.toBeUndefined();
+      expect(onUnhandled).toHaveBeenCalledOnce();
+      expect(onUnhandled).toHaveBeenCalledWith(payment);
+    });
+
+    it('rejects a blank fanout event type the way on() rejects a blank event type', () => {
+      const router = new WebhookRouter();
+      const handler = vi.fn();
+
+      expect(() => router.fanout('', [handler])).toThrow(
+        'Event type cannot be an empty string or whitespace'
+      );
+      expect(() => router.fanout('   ', [handler])).toThrow(
+        'Event type cannot be an empty string or whitespace'
+      );
+      expect(() => router.fanout('', [])).toThrow(
+        'Event type cannot be an empty string or whitespace'
+      );
+    });
+
+    it('rejects an event type or prefix that differs from its trim', async () => {
+      const router = new WebhookRouter({ logger: silentLogger });
+      const handler = vi.fn().mockResolvedValue(undefined);
+
+      expect(() => router.on('  payment', handler)).toThrow(
+        'Event type cannot be an empty string or whitespace'
+      );
+      expect(() => router.group('payment ', () => {})).toThrow(
+        'Group prefix cannot be an empty string or whitespace'
+      );
+      expect(() => router.route(' payment', new WebhookRouter())).toThrow(
+        'Route prefix cannot be an empty string or whitespace'
+      );
+      expect(() => router.fanout(' payment ', [handler])).toThrow(
+        'Event type cannot be an empty string or whitespace'
+      );
+      expect(() => {
+        router.group('invoice', (group) => {
+          group.on(' paid', handler);
+        });
+      }).toThrow('Event type cannot be an empty string or whitespace');
+
+      router.on('payment', handler);
+      router.group('invoice', (group) => {
+        group.on('paid', handler);
+      });
+      const child = new WebhookRouter();
+      child.on('created', handler);
+      router.route('customer', child);
+
+      await router.dispatch({ id: 'e1', type: 'payment', data: { object: {} } });
+      await router.dispatch({ id: 'e2', type: 'invoice.paid', data: { object: {} } });
+      await router.dispatch({ id: 'e3', type: 'customer.created', data: { object: {} } });
+      expect(handler).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects a fanout strategy outside the known set', () => {
+      const router = new WebhookRouter();
+
+      expect(() =>
+        router.fanout('payment.succeeded', [async () => {}], {
+          strategy: 'race' as FanoutStrategy,
+        })
+      ).toThrow('Unknown fanout strategy: race');
+    });
+
+    it('rejects onError unless the fanout strategy is best-effort', () => {
+      const router = new WebhookRouter();
+      const onError = () => {};
+
+      expect(() =>
+        router.fanout('payment.succeeded', [async () => {}], {
+          strategy: 'all-or-nothing',
+          onError,
+        })
+      ).toThrow('onError is only valid with the best-effort strategy');
+      expect(() =>
+        router.fanout('payment.succeeded', [async () => {}], { onError })
+      ).toThrow('onError is only valid with the best-effort strategy');
+    });
+
+    it('starts every all-or-nothing fanout handler when one rejects', async () => {
+      const router = new WebhookRouter();
+      const handler1 = vi.fn().mockRejectedValue(new Error('Handler error'));
+      const handler2 = vi.fn().mockResolvedValue(undefined);
+
+      router.fanout('payment.succeeded', [handler1, handler2], { strategy: 'all-or-nothing' });
+
+      await expect(router.dispatch(payment)).rejects.toThrow('Handler error');
+      expect(handler1).toHaveBeenCalledOnce();
+      expect(handler2).toHaveBeenCalledOnce();
+    });
+
+    it('rejects when best-effort onError throws', async () => {
+      const router = new WebhookRouter();
+      const sibling = vi.fn().mockResolvedValue(undefined);
+      router.fanout(
+        'payment.succeeded',
+        [
+          async () => {
+            throw new Error('handler failed');
+          },
+          sibling,
+        ],
+        {
+          strategy: 'best-effort',
+          onError: () => {
+            throw new Error('sink failed');
+          },
+        }
+      );
+
+      await expect(router.dispatch(payment)).rejects.toThrow('sink failed');
+      expect(sibling).toHaveBeenCalledOnce();
+    });
+
+    it('rejects when best-effort onError returns a rejected promise', async () => {
+      const router = new WebhookRouter();
+      router.fanout(
+        'payment.succeeded',
+        [
+          async () => {
+            throw new Error('handler failed');
+          },
+        ],
+        {
+          strategy: 'best-effort',
+          onError: async () => {
+            throw new Error('sink rejected');
+          },
+        }
+      );
+
+      await expect(router.dispatch(payment)).rejects.toThrow('sink rejected');
+    });
+
+    it('waits for an async best-effort onError that resolves', async () => {
+      const router = new WebhookRouter();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let entered = false;
+      router.fanout(
+        'payment.succeeded',
+        [
+          async () => {
+            throw new Error('handler failed');
+          },
+        ],
+        {
+          strategy: 'best-effort',
+          onError: () => {
+            entered = true;
+            return gate;
+          },
+        }
+      );
+
+      let settled = false;
+      const pending = router.dispatch(payment).then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        }
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(entered).toBe(true);
+      expect(settled).toBe(false);
+      release();
+      await pending;
+      expect(settled).toBe(true);
+    });
+
+    it('keeps the fanout handler set after the caller splices the array', async () => {
+      const router = new WebhookRouter();
+      const first = vi.fn().mockResolvedValue(undefined);
+      const second = vi.fn().mockResolvedValue(undefined);
+      const handlers = [first, second];
+      router.fanout('payment.succeeded', handlers);
+      handlers.splice(0, handlers.length);
+
+      await router.dispatch(payment);
+
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledOnce();
+      expect(first).toHaveBeenCalledWith(payment);
+      expect(second).toHaveBeenCalledWith(payment);
+    });
+
+    it('rejects an async group callback and does not register its handlers', async () => {
+      const router = new WebhookRouter({ logger: silentLogger });
+      const handler = vi.fn().mockResolvedValue(undefined);
+
+      let thrown: unknown;
+      try {
+        const result = router.group('payment', async (group) => {
+          group.on('succeeded', handler);
+        }) as unknown;
+        if (result instanceof Promise) {
+          await result;
+        }
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(Error);
+      await router.dispatch(payment);
+      expect(handler).not.toHaveBeenCalled();
     });
   });
 });

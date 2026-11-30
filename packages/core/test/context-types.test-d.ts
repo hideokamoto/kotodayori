@@ -1,11 +1,15 @@
 import { describe, it, expectTypeOf } from 'vitest';
 import {
   WebhookRouter,
+  handleWebhook,
+  dispatchWithContext,
+  silentLogger,
   type WebhookEvent,
   type WebhookDispatcher,
   type EventHandler,
   type Middleware,
   type ContextFactoryOption,
+  type Verifier,
 } from '../src/index.js';
 
 /**
@@ -182,6 +186,26 @@ describe('calling handler and middleware values directly', () => {
     await middleware(paid, async () => {}, appContext);
     // @ts-expect-error -- context is required
     await middleware(paid, async () => {});
+  });
+});
+
+describe('handleWebhook and dispatchWithContext context', () => {
+  const verifier: Verifier<PaidEvent> = () => ({ event: paid });
+
+  it('requires a context provider when the router context excludes undefined', () => {
+    const router = new WebhookRouter<OrderEventMap, { db: string }>({ logger: silentLogger });
+    void handleWebhook(router, { verifier }, '{}', {}, () => ({ db: 'd1' }));
+    // @ts-expect-error -- context provider is required
+    void handleWebhook(router, { verifier }, '{}', {});
+    void dispatchWithContext(router, paid, () => ({ db: 'd1' }));
+    // @ts-expect-error -- context provider is required
+    void dispatchWithContext(router, paid);
+  });
+
+  it('keeps the context provider optional for the default context', () => {
+    const router = new WebhookRouter<OrderEventMap>({ logger: silentLogger });
+    void handleWebhook(router, { verifier }, '{}', {});
+    void dispatchWithContext(router, paid);
   });
 });
 

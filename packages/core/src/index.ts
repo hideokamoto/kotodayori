@@ -30,6 +30,27 @@ export type EventSuffix<
   : never;
 
 /**
+ * Dot-separated prefixes of an event key.
+ *
+ * `'customer.subscription.created'` yields `'customer' | 'customer.subscription'`.
+ * The full key is not a prefix. A union of keys distributes.
+ */
+export type EventKeyPrefixes<TKey extends string> = TKey extends `${infer Head}.${infer Tail}`
+  ? Tail extends `${string}.${string}`
+    ? Head | `${Head}.${EventKeyPrefixes<Tail>}`
+    : Head
+  : never;
+
+/**
+ * Prefixes accepted by `route()` and `group()`.
+ *
+ * An open map, where `string extends keyof TEventMap`, accepts any string.
+ */
+export type RoutePrefix<TEventMap extends Record<string, WebhookEvent>> = string extends keyof TEventMap
+  ? string
+  : EventKeyPrefixes<keyof TEventMap & string>;
+
+/**
  * Rest arguments that carry the per-dispatch context.
  *
  * The context is required when `TContext` cannot be `undefined`, and optional
@@ -39,6 +60,16 @@ export type EventSuffix<
 export type ContextArgs<TContext> = undefined extends TContext
   ? [context?: TContext]
   : [context: TContext];
+
+/**
+ * Rest arguments for a function that builds the per-dispatch context.
+ *
+ * The provider is required when `TContext` excludes `undefined`, and optional
+ * otherwise, including the default `unknown`.
+ */
+export type ContextProviderArgs<TContext> = undefined extends TContext
+  ? [getContext?: () => TContext | Promise<TContext>]
+  : [getContext: () => TContext | Promise<TContext>];
 
 /**
  * Event handler function type
@@ -185,9 +216,23 @@ async function runWithMiddleware<TContext>(
   await chain();
 }
 
+const asyncFunctionConstructor = (async () => {}).constructor;
+
 function assertNonBlankString(value: string, errorMessage: string): void {
-  if (value.trim() === '') {
+  if (value.trim() === '' || value !== value.trim()) {
     throw new Error(errorMessage);
+  }
+}
+
+function assertRegisteredEventType(event: string): void {
+  if (event.trim() === '' || event !== event.trim()) {
+    throw new Error('Event type cannot be an empty string or whitespace');
+  }
+}
+
+function assertSyncCallback(callback: object): void {
+  if (callback instanceof asyncFunctionConstructor) {
+    throw new Error('group() callback must be synchronous');
   }
 }
 
@@ -202,8 +247,8 @@ function parseEventTypesForRegistration(
     return undefined;
   }
   for (const event of events) {
-    if (typeof event === 'string' && event.trim() === '') {
-      throw new Error('Event type cannot be an empty string or whitespace');
+    if (typeof event === 'string') {
+      assertRegisteredEventType(event);
     }
   }
   return events;
@@ -226,20 +271,47 @@ async function runFanoutHandlers<TContext>(
   onError: ((error: Error) => void) | undefined,
   ...args: ContextArgs<TContext>
 ): Promise<void> {
-  if (strategy === 'all-or-nothing') {
-    const promises = handlers.map((handler) => handler(evt, ...args));
-    await Promise.all(promises);
-  } else {
-    const promises = handlers.map((handler) =>
-      handler(evt, ...args).catch((error: unknown) => {
-        if (onError) {
-          onError(error instanceof Error ? error : new Error(String(error)));
+  switch (strategy) {
+    case 'all-or-nothing': {
+      const promises = handlers.map((handler) => handler(evt, ...args));
+      await Promise.all(promises);
+      return;
+    }
+    case 'best-effort': {
+      const promises = handlers.map(async (handler) => {
+        try {
+          await handler(evt, ...args);
+        } catch (error: unknown) {
+          if (onError) {
+            await onError(error instanceof Error ? error : new Error(String(error), { cause: error }));
+          }
         }
-        return undefined;
-      })
-    );
-    await Promise.allSettled(promises);
+      });
+      const results = await Promise.allSettled(promises);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          throw result.reason;
+        }
+      }
+      return;
+    }
+    default: {
+      const _exhaustive: never = strategy;
+      throw new Error(`Unknown fanout strategy: ${String(_exhaustive)}`);
+    }
   }
+}
+
+function webhookHeadersConflict(headers: Record<string, string | undefined>): boolean {
+  const seen = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (seen.has(lower) && seen.get(lower) !== value) {
+      return true;
+    }
+    seen.set(lower, value);
+  }
+  return false;
 }
 
 /**
@@ -316,15 +388,17 @@ export function contextProvider<TContext, TArgs extends unknown[]>(
 }
 
 /**
- * Dispatches `event` with the context from `getContext`, or with the event alone when
- * no `getContext` is given. Errors from `getContext` propagate before anything is
- * dispatched.
+ * Dispatches `event` with the context from `getContext`. `getContext` is required when
+ * `TContext` excludes `undefined`, and optional otherwise, including the default
+ * `unknown`. Omit it to dispatch the event alone when it is optional. Errors from
+ * `getContext` propagate before anything is dispatched.
  */
-export async function dispatchWithContext<TEvent extends WebhookEvent, TContext>(
+export async function dispatchWithContext<TEvent extends WebhookEvent, TContext = unknown>(
   router: WebhookDispatcher<TEvent, TContext>,
   event: TEvent,
-  getContext?: () => TContext | Promise<TContext>
+  ...contextProvider: ContextProviderArgs<TContext>
 ): Promise<void> {
+  const getContext = contextProvider[0];
   const dispatcher = router as unknown as { dispatch(event: TEvent, ...context: unknown[]): Promise<void> };
   if (getContext) {
     await dispatcher.dispatch(event, await getContext());
@@ -347,6 +421,9 @@ export class WebhookRouter<
 > implements WebhookDispatcher<TEventMap[keyof TEventMap] | WebhookEvent, TContext> {
   private handlers: Map<string, EventHandler<WebhookEvent, TContext>[]> = new Map();
   private middlewares: Middleware<WebhookEvent, TContext>[] = [];
+  // route() already checked the child. The list only needs the lookup target.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private mounts: { prefix: string; child: WebhookRouter<any, any> }[] = [];
   private readonly logger: Logger;
   private readonly onUnhandled: EventHandler<WebhookEvent, TContext> | undefined;
 
@@ -419,20 +496,12 @@ export class WebhookRouter<
    * @returns this for chaining
    */
   route<TChildContext>(
-    prefix: string,
+    prefix: RoutePrefix<TEventMap>,
     router: WebhookRouter<DefaultEventMap, TChildContext> &
       ([TContext] extends [TChildContext] ? unknown : never)
   ): this {
     assertNonBlankString(prefix, 'Route prefix cannot be an empty string or whitespace');
-
-    for (const [eventType, handlers] of router.handlers) {
-      const fullEventType = `${prefix}.${eventType}`;
-      appendEventHandlers(
-        this.handlers,
-        fullEventType,
-        ...(handlers as unknown as EventHandler<WebhookEvent, TContext>[])
-      );
-    }
+    this.mounts.push({ prefix, child: router });
     return this;
   }
 
@@ -443,11 +512,12 @@ export class WebhookRouter<
    * @param callback - Function that receives a prefixed router
    * @returns this for chaining
    */
-  group<TPrefix extends string>(
+  group<TPrefix extends RoutePrefix<TEventMap>>(
     prefix: TPrefix,
     callback: (router: PrefixedRouter<TEventMap, TPrefix, TContext>) => void
   ): this {
     assertNonBlankString(prefix, 'Group prefix cannot be an empty string or whitespace');
+    assertSyncCallback(callback);
 
     const prefixedRouter = new PrefixedRouter<TEventMap, TPrefix, TContext>(prefix, this, this.logger);
     callback(prefixedRouter);
@@ -467,12 +537,24 @@ export class WebhookRouter<
     handlers: Array<EventHandler<TEventMap[T], TContext>>,
     options: FanoutOptions = {}
   ): this {
+    assertRegisteredEventType(event);
     const { strategy = 'all-or-nothing', onError } = options;
+    if (strategy !== 'all-or-nothing' && strategy !== 'best-effort') {
+      throw new Error(`Unknown fanout strategy: ${String(strategy)}`);
+    }
+    if (onError !== undefined && strategy !== 'best-effort') {
+      throw new Error('onError is only valid with the best-effort strategy');
+    }
+    if (handlers.length === 0) {
+      this.logger.warn('WebhookRouter.fanout(): Empty handlers array passed. No handlers registered.');
+      return this;
+    }
 
+    const registered = [...handlers];
     const fanoutHandler: EventHandler<WebhookEvent, TContext> = async (evt, ...args) => {
       await runFanoutHandlers(
         evt,
-        handlers as EventHandler<WebhookEvent, TContext>[],
+        registered as EventHandler<WebhookEvent, TContext>[],
         strategy,
         onError,
         ...args
@@ -494,24 +576,67 @@ export class WebhookRouter<
     event: TEventMap[keyof TEventMap] | WebhookEvent,
     ...args: ContextArgs<TContext>
   ): Promise<void> {
-    const handlers = this.handlers.get(event.type) ?? [];
-    if (handlers.length === 0) {
+    const webhookEvent = event as WebhookEvent;
+    await runWithMiddleware(
+      webhookEvent,
+      this.middlewares,
+      () => this.runOwned(webhookEvent, webhookEvent.type, args, true),
+      ...args
+    );
+  }
+
+  private matchingMounts(lookupType: string): typeof this.mounts {
+    const matched: typeof this.mounts = [];
+    for (const mount of this.mounts) {
+      if (!lookupType.startsWith(`${mount.prefix}.`)) {
+        continue;
+      }
+      if (mount.child.owns(lookupType.slice(mount.prefix.length + 1))) {
+        matched.push(mount);
+      }
+    }
+    return matched;
+  }
+
+  private owns(lookupType: string): boolean {
+    const direct = this.handlers.get(lookupType);
+    if (direct !== undefined && direct.length > 0) {
+      return true;
+    }
+    return this.matchingMounts(lookupType).length > 0;
+  }
+
+  private async runOwned(
+    event: WebhookEvent,
+    lookupType: string,
+    args: ContextArgs<TContext>,
+    reportUnhandled: boolean
+  ): Promise<void> {
+    const handlers = [...(this.handlers.get(lookupType) ?? [])];
+    const mounts = this.matchingMounts(lookupType);
+
+    if (reportUnhandled && handlers.length === 0 && mounts.length === 0) {
       logUnregisteredEventType(
         this.logger,
         `No handlers registered for event type "${event.type}" (id: ${event.id})`
       );
+      await this.onUnhandled?.(event, ...args);
+      return;
     }
-    const runHandlers = async (): Promise<void> => {
-      if (handlers.length === 0) {
-        await this.onUnhandled?.(event as WebhookEvent, ...args);
-        return;
-      }
-      for (const handler of handlers) {
-        await handler(event as WebhookEvent, ...args);
-      }
-    };
 
-    await runWithMiddleware(event as WebhookEvent, this.middlewares, runHandlers, ...args);
+    for (const handler of handlers) {
+      await handler(event, ...args);
+    }
+
+    for (const mount of mounts) {
+      const suffix = lookupType.slice(mount.prefix.length + 1);
+      await runWithMiddleware(
+        event,
+        mount.child.middlewares,
+        () => mount.child.runOwned(event, suffix, args, false),
+        ...args
+      );
+    }
   }
 }
 
@@ -574,8 +699,8 @@ class PrefixedRouter<
   /**
    * Register a middleware function on the parent router (not limited to this group's prefix).
    */
-  use(middleware: Middleware<WebhookEvent, TContext>): this {
-    (this.parent as unknown as WebhookRouter<DefaultEventMap, TContext>).use(middleware);
+  use(middleware: Middleware<TEventMap[keyof TEventMap], TContext>): this {
+    this.parent.use(middleware);
     return this;
   }
 }
@@ -648,7 +773,9 @@ export type WebhookHandlerResult =
  * never be a parsed JSON object.
  *
  * - Empty or whitespace-only body → 400 `Request body cannot be empty`
- * - Verifier throws/rejects → 400 `Verification failed`
+ * - Body that is not a string or Uint8Array → 400 `Request body must be a string or Uint8Array`
+ * - Header names that differ only by case and carry different values → 400 `Conflicting header values`
+ * - Verifier throws/rejects, or `event.type` is not a string → 400 `Verification failed`
  * - Dispatch (or `getContext`) throws/rejects → `onError` is called (failures from `onError`
  *   are logged), then 500
  * - Otherwise → 200 `{ received: true }`
@@ -658,17 +785,21 @@ export type WebhookHandlerResult =
  * @param rawBody - Raw request body (string or Uint8Array; a Node.js Buffer is accepted)
  * @param headers - Request headers; keys are lowercased before reaching the verifier
  * @param getContext - Builds the per-request context forwarded to handlers (see
- *   {@link contextProvider}); only called after verification succeeds. Omit it to
- *   dispatch the event alone.
+ *   {@link contextProvider}). Called only after verification succeeds. Required when the
+ *   router context excludes `undefined`. Omit it when the context is optional.
  */
 export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, TContext = unknown>(
   router: WebhookDispatcher<TEvent, TContext>,
   options: WebhookHandlerOptions<TEvent>,
   rawBody: string | Uint8Array,
   headers: Record<string, string | undefined>,
-  getContext?: () => TContext | Promise<TContext>
+  ...contextProvider: ContextProviderArgs<TContext>
 ): Promise<WebhookHandlerResult> {
   const { verifier, onError, logger = consoleLogger } = options;
+
+  if (typeof rawBody !== 'string' && !(rawBody instanceof Uint8Array)) {
+    return { status: 400, body: { error: 'Request body must be a string or Uint8Array' } };
+  }
 
   // TextDecoder instead of Buffer#toString so this also runs where Buffer is absent (e.g. Workers)
   const bodyString = typeof rawBody === 'string' ? rawBody : new TextDecoder().decode(rawBody);
@@ -676,21 +807,32 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
     return { status: 400, body: { error: 'Request body cannot be empty' } };
   }
 
+  if (webhookHeadersConflict(headers)) {
+    return { status: 400, body: { error: 'Conflicting header values' } };
+  }
+
   let event: TEvent;
 
   try {
     const result = await verifier(rawBody, lowercaseWebhookHeaders(headers));
+    if (typeof result?.event?.type !== 'string') {
+      return { status: 400, body: { error: 'Verification failed' } };
+    }
     event = result.event;
   } catch (err) {
-    logger.error('Webhook verification failed:', err);
+    try {
+      logger.error('Webhook verification failed:', err);
+    } catch {
+      // Logger failures must not prevent the 400 response.
+    }
     return { status: 400, body: { error: 'Verification failed' } };
   }
 
   try {
-    await dispatchWithContext(router, event, getContext);
+    await dispatchWithContext(router, event, ...contextProvider);
     return { status: 200, body: { received: true } };
   } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
+    const error = err instanceof Error ? err : new Error(String(err), { cause: err });
 
     if (onError) {
       try {
@@ -705,5 +847,75 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
     }
 
     return { status: 500, body: { error: 'Internal server error' } };
+  }
+}
+
+const hmacEncoder = new TextEncoder();
+
+function hmacBytes(data: string | Uint8Array): Uint8Array<ArrayBuffer> {
+  return typeof data === 'string' ? hmacEncoder.encode(data) : new Uint8Array(data);
+}
+
+function importHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    hmacEncoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    [usage]
+  );
+}
+
+/** Decodes a raw webhook payload as UTF-8. A string payload is returned unchanged. */
+export function payloadToText(payload: string | Uint8Array): string {
+  return typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+}
+
+/** HMAC-SHA256 of `data` under `secret`, using Web Crypto. */
+export async function hmacSha256(secret: string, data: string | Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(
+    await crypto.subtle.sign('HMAC', await importHmacKey(secret, 'sign'), hmacBytes(data))
+  );
+}
+
+/**
+ * Constant-time HMAC-SHA256 check. Web Crypto's `verify` compares the signature.
+ * `signature` is the raw MAC bytes, not hex or base64.
+ */
+export async function verifyHmacSha256(
+  secret: string,
+  data: string | Uint8Array,
+  signature: Uint8Array
+): Promise<boolean> {
+  return crypto.subtle.verify(
+    'HMAC',
+    await importHmacKey(secret, 'verify'),
+    hmacBytes(signature),
+    hmacBytes(data)
+  );
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** Returns null when `hex` is not an even-length hex string. */
+export function hexToBytes(hex: string): Uint8Array | null {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) {
+    return null;
+  }
+  return new Uint8Array(hex.match(/../g)!.map((pair) => parseInt(pair, 16)));
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** Returns null when `base64` is not valid base64. */
+export function base64ToBytes(base64: string): Uint8Array | null {
+  try {
+    return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  } catch {
+    return null;
   }
 }
