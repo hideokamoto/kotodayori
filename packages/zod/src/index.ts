@@ -148,7 +148,7 @@ export class SchemaRegistry<TEventMap extends Record<string, WebhookEvent> = Rec
    */
   registerAll(definitions: Record<string, EventSchemaDefinition>): this {
     for (const def of Object.values(definitions)) {
-      this.schemas.set(def.type, def.schema);
+      this.register(def.type, def.schema);
     }
     return this;
   }
@@ -237,6 +237,30 @@ export class UnknownEventTypeError extends Error {
   }
 }
 
+function assertRegisteredOrAllowUnknown(
+  event: WebhookEvent,
+  hasSchema: boolean,
+  allowUnknownEvents: boolean
+): void {
+  if (hasSchema) {
+    return;
+  }
+
+  if (allowUnknownEvents) {
+    const baseResult = baseEventSchema.safeParse(event);
+    if (!baseResult.success) {
+      throw new WebhookValidationError(
+        `Unknown event type "${event.type}" failed base structure validation: ${baseResult.error.message}`,
+        baseResult.error,
+        event.type
+      );
+    }
+    return;
+  }
+
+  throw new UnknownEventTypeError(event.type);
+}
+
 /**
  * Options for validation middleware
  */
@@ -287,31 +311,13 @@ export function withValidation<TEventMap extends Record<string, WebhookEvent>>(
   return async (event, next) => {
     const hasSchema = registry.has(event.type);
 
-    if (!hasSchema && allowUnknownEvents) {
-      const baseResult = baseEventSchema.safeParse(event);
-      if (!baseResult.success) {
-        const error = new WebhookValidationError(
-          `Unknown event type "${event.type}" failed base structure validation: ${baseResult.error.message}`,
-          baseResult.error,
-          event.type
-        );
-
-        if (onError) {
-          try {
-            await onError(error);
-          } catch (callbackError) {
-            logger.error('[withValidation] Error in onError callback:', callbackError);
-          }
-        }
-
-        throw error;
-      }
-      return next();
-    }
-
-    if (!hasSchema && !allowUnknownEvents) {
-      const error = new UnknownEventTypeError(event.type);
-      if (onError) {
+    try {
+      assertRegisteredOrAllowUnknown(event, hasSchema, allowUnknownEvents);
+    } catch (error) {
+      if (
+        onError &&
+        (error instanceof WebhookValidationError || error instanceof UnknownEventTypeError)
+      ) {
         try {
           await onError(error);
         } catch (callbackError) {
@@ -319,6 +325,10 @@ export function withValidation<TEventMap extends Record<string, WebhookEvent>>(
         }
       }
       throw error;
+    }
+
+    if (!hasSchema) {
+      return next();
     }
 
     const result = registry.safeParse(event);
@@ -389,7 +399,7 @@ export interface ZodVerifierOptions<T extends WebhookEvent> {
  *   .registerAll({ paymentIntentSucceeded });
  *
  * const verifier = createZodVerifier({
- *   verifier: createStripeVerifier({ secret: 'whsec_...' }),
+ *   verifier: createStripeVerifier(stripe, 'whsec_...'),
  *   registry,
  * });
  * ```
@@ -404,20 +414,10 @@ export function createZodVerifier<T extends WebhookEvent>(
 
     const hasSchema = registry.has(result.event.type);
 
-    if (!hasSchema && allowUnknownEvents) {
-      const baseResult = baseEventSchema.safeParse(result.event);
-      if (!baseResult.success) {
-        throw new WebhookValidationError(
-          `Unknown event type "${result.event.type}" failed base structure validation: ${baseResult.error.message}`,
-          baseResult.error,
-          result.event.type
-        );
-      }
-      return result;
-    }
+    assertRegisteredOrAllowUnknown(result.event, hasSchema, allowUnknownEvents);
 
-    if (!hasSchema && !allowUnknownEvents) {
-      throw new UnknownEventTypeError(result.event.type);
+    if (!hasSchema) {
+      return result;
     }
 
     const parseResult = registry.safeParse(result.event);

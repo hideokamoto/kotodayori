@@ -367,6 +367,7 @@ export class StripeWebhookRouter<TContext = unknown> extends WebhookRouter<Strip
  *
  * @param stripe - Pre-configured Stripe instance
  * @param webhookSecret - Stripe webhook secret (starts with 'whsec_')
+ * @param options - Optional verifier settings (for example signature timestamp tolerance)
  * @returns A Verifier function compatible with all Kotodayori adapters
  *
  * @example
@@ -405,9 +406,18 @@ export class StripeWebhookRouter<TContext = unknown> extends WebhookRouter<Strip
  * }));
  * ```
  */
+export interface CreateStripeVerifierOptions {
+  /**
+   * Seconds of clock skew allowed when validating the `Stripe-Signature` timestamp.
+   * When omitted, Stripe's SDK default tolerance is used.
+   */
+  tolerance?: number;
+}
+
 export function createStripeVerifier(
   stripe: Stripe,
-  webhookSecret: string
+  webhookSecret: string,
+  options?: CreateStripeVerifierOptions
 ): Verifier<Stripe.Event> {
   warnIfUnsupportedStripeVersion(stripe);
 
@@ -423,11 +433,15 @@ export function createStripeVerifier(
 
     let event: Stripe.Event;
     try {
-      event = await stripe.webhooks.constructEventAsync(
+      const constructArgs: [string | Uint8Array, string, string, number?] = [
         payload,
         signature,
-        webhookSecret
-      );
+        webhookSecret,
+      ];
+      if (options?.tolerance !== undefined) {
+        constructArgs.push(options.tolerance);
+      }
+      event = await stripe.webhooks.constructEventAsync(...constructArgs);
     } catch (err) {
       if (isStripeSignatureVerificationError(err)) {
         throw err;

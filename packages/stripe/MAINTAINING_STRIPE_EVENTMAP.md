@@ -16,10 +16,10 @@ pnpm run check-events
 
 This script attempts to:
 1. Extract event names from our `StripeEventMap`
-2. Find event types exported by the Stripe SDK
+2. Read quoted event names from the Stripe SDK `Type` union in `Events.d.ts` (legacy SDKs use `EventTypes.d.ts`)
 3. Compare the two lists
 
-**Note:** The script uses heuristics to convert PascalCase type names to dot.notation event names, so it may produce false positives.
+**Note:** False positives may still appear for events listed in `check-events-exceptions.json`.
 
 ## Adding New Events
 
@@ -50,12 +50,10 @@ When updating the `stripe` package:
 
 ## CI Integration
 
-Consider adding the check script to your CI pipeline:
+CI runs the check script on every workflow:
 
-```yaml
-# .github/workflows/ci.yml
-- name: Check Stripe events sync
-  run: pnpm run check-events
+```bash
+pnpm --filter @kotodayori/stripe run check-events
 ```
 
-This will fail the build if the event map becomes out of sync with the SDK.
+This fails the build if the event map becomes out of sync with the SDK.

@@ -520,7 +520,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## Maintaining Event Types
 
-The event type definitions are automatically generated from the Stripe SDK. To verify they're up to date:
+The event map in `StripeEventMap` is maintained by hand. The `check-events` script compares event names in that map with the Stripe SDK. To verify they're up to date:
 
 ```bash
 cd packages/stripe
