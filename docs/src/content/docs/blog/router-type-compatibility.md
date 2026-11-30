@@ -19,7 +19,7 @@ honoAdapter(router as unknown as WebhookRouter, { verifier });
 
 ## Why the cast was necessary
 
-`WebhookRouter` is a class with private fields. Its handler map and middleware list are declared `private` (`packages/core/src/index.ts:122-123`):
+`WebhookRouter` is a class with private fields. Its handler map and middleware list are declared `private` (`packages/core/src/index.ts:422-423`):
 
 ```typescript
 export class WebhookRouter<...> implements WebhookDispatcher<...> {
@@ -37,7 +37,7 @@ That constraint is invisible while only one copy of `@kotodayori/core` exists, b
 
 The fix landed in commit `cec7631` (`@kotodayori/core` 1.2.0, `@kotodayori/stripe` 1.1.1) and has two parts: a structural interface that makes a mismatched copy harmless, and a dependency-range change that stops the mismatch from arising.
 
-The first part is `WebhookDispatcher`. `@kotodayori/core` now exports an interface describing the single capability an adapter actually needs from a router — the ability to dispatch a verified event (`packages/core/src/index.ts:110-112`):
+The first part is `WebhookDispatcher`. `@kotodayori/core` now exports an interface describing the single capability an adapter actually needs from a router — the ability to dispatch a verified event (`packages/core/src/index.ts:352-354`):
 
 ```typescript
 export interface WebhookDispatcher<TEvent extends WebhookEvent = WebhookEvent> {
@@ -45,7 +45,7 @@ export interface WebhookDispatcher<TEvent extends WebhookEvent = WebhookEvent> {
 }
 ```
 
-Interfaces carry no private-field nominal constraint, so they are matched purely structurally: any object with a conforming `dispatch` method satisfies `WebhookDispatcher`, no matter which copy of core its class came from. `WebhookRouter` declares `implements WebhookDispatcher<...>` (`packages/core/src/index.ts:121`), and every adapter changed its `router` parameter from the concrete class to the interface. `honoAdapter`, `expressAdapter`, and `lambdaAdapter` now take `WebhookDispatcher<TEvent>` (`packages/hono/src/index.ts:41`, `packages/express/src/index.ts:44`, `packages/lambda/src/index.ts:40`), and `eventBridgeAdapter` takes `WebhookDispatcher` (`packages/eventbridge/src/index.ts:23`). A router from a mismatched core copy now type-checks, because only its shape — the presence of a `dispatch` method — is compared.
+Interfaces carry no private-field nominal constraint, so they are matched purely structurally: any object with a conforming `dispatch` method satisfies `WebhookDispatcher`, no matter which copy of core its class came from. `WebhookRouter` declares `implements WebhookDispatcher<...>` (`packages/core/src/index.ts:421`), and every adapter changed its `router` parameter from the concrete class to the interface. `honoAdapter`, `expressAdapter`, and `lambdaAdapter` now take `WebhookDispatcher<TEvent>` (`packages/hono/src/index.ts:129`, `packages/express/src/index.ts:73`, `packages/lambda/src/index.ts:78`), and `eventBridgeAdapter` takes `WebhookDispatcher` (`packages/eventbridge/src/index.ts:61`). A router from a mismatched core copy now type-checks, because only its shape — the presence of a `dispatch` method — is compared.
 
 The second part prevents the duplicate install in the first place. The internal dependency range on core was changed from `workspace:*` to `workspace:^` across the published packages (commit `cec7631`; the current `packages/stripe/package.json` shows `"@kotodayori/core": "workspace:^"`, as do the adapter packages). On publish, `workspace:^` is rewritten to a caret range such as `^1.2.0`, which lets a package manager deduplicate all adapters and the Stripe package down to a single core copy. The structural interface makes a mismatch harmless; the caret range keeps the mismatch from occurring at all.
 
@@ -53,6 +53,6 @@ The second part prevents the duplicate install in the first place. The internal 
 
 Replacing a concrete generic class with a single-method interface raises a fair question: does the adapter still infer the event type correctly? It does, because the verifier's event type and the router's handler types are inferred from two independent places, and neither flows through the narrowed parameter.
 
-The adapter's event type `TEvent` is a free type parameter of the adapter function, and it is pinned by the verifier, not the router. `HonoAdapterOptions` carries `verifier: Verifier<TEvent>`, and `createStripeVerifier` returns `Verifier<Stripe.Event>` (`packages/stripe/src/index.ts:443`), so `TEvent` resolves to `Stripe.Event` from the verifier option. The `router` parameter is `WebhookDispatcher<TEvent>`; because `dispatch` is a method, its parameter is compared bivariantly, so passing a router whose own event union differs from `TEvent` does not contradict the inference. This decoupling of verifier inference from the router was introduced in commit `486a755` and is described in the `@kotodayori/core` 1.1.0 changelog.
+The adapter's event type `TEvent` is a free type parameter of the adapter function, and it is pinned by the verifier, not the router. `HonoAdapterOptions` carries `verifier: Verifier<TEvent>`, and `createStripeVerifier` returns `Verifier<Stripe.Event>` (`packages/stripe/src/index.ts:411`), so `TEvent` resolves to `Stripe.Event` from the verifier option. The `router` parameter is `WebhookDispatcher<TEvent>`; because `dispatch` is a method, its parameter is compared bivariantly, so passing a router whose own event union differs from `TEvent` does not contradict the inference. This decoupling of verifier inference from the router was introduced in commit `486a755` and is described in the `@kotodayori/core` 1.1.0 changelog.
 
-Handler-level types live entirely on the router and never travel through the adapter. `StripeWebhookRouter` extends `WebhookRouter<StripeEventMap>` (`packages/stripe/src/index.ts:385`), and a call such as `router.on('payment_intent.succeeded', handler)` infers the handler's event type from `StripeEventMap` through the router's own `TEventMap` generic (`packages/core/src/index.ts:132-135`). That inference happens at the `.on()` call site, on the router class, before the router is ever handed to an adapter. Narrowing the adapter parameter to `WebhookDispatcher` changes only how the router is passed in; it does not touch how handlers are typed. The autocomplete and event-type narrowing on `.on(...)` are exactly the same before and after the change.
+Handler-level types live entirely on the router and never travel through the adapter. `StripeWebhookRouter` extends `WebhookRouter<StripeEventMap>` (`packages/stripe/src/index.ts:348`), and a call such as `router.on('payment_intent.succeeded', handler)` infers the handler's event type from `StripeEventMap` through the router's own `TEventMap` generic (`packages/core/src/index.ts:440-443`). That inference happens at the `.on()` call site, on the router class, before the router is ever handed to an adapter. Narrowing the adapter parameter to `WebhookDispatcher` changes only how the router is passed in; it does not touch how handlers are typed. The autocomplete and event-type narrowing on `.on(...)` are exactly the same before and after the change.

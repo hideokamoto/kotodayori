@@ -46,7 +46,7 @@ Hono テンプレートには次が含まれます：
 - TypeScript・tsup・開発サーバーのセットアップ
 - `.env.example` とテンプレート変数を記載した README
 
-> **その他のフレームワーク**: `--fw=express`・`--fw=lambda`・`--fw=eventbridge` でそれぞれのテンプレートを生成できます。
+> **その他のフレームワーク**: `--fw=express`・`--fw=lambda`・`--fw=eventbridge`・`--fw=workers` でそれぞれのテンプレートを生成できます。
 
 ## プロジェクトを実行する
 

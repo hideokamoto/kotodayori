@@ -125,7 +125,7 @@ router.on(['order.created', 'order.updated'], async (event) => {
 
 #### `use(middleware)`
 
-イベントハンドラーの前に実行されるミドルウェアを登録します。
+イベントハンドラーの前に実行されるミドルウェアを登録します。`next()` を呼ばずに return すると、その配送は受信済みになります。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
 
 ```typescript
 router.use(async (event, next) => {
@@ -164,6 +164,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter のハンドラーは 'payment.succeeded'、'payment.failed' として利用可能になります
 ```
 
+マウントは子ルーターを参照したままです。`route()` の後に子へ追加したハンドラーとミドルウェアも動き、子が持つイベント型だけにかかります。直接のハンドラーとマウントは、登録した順に実行されます。
+
 #### `fanout(event, handlers, options)`
 
 同じイベントに対して複数のハンドラーを並列に実行します。
@@ -182,6 +184,8 @@ router.fanout('user.created', [
 **戦略:**
 - `all-or-nothing`（デフォルト）: すべてのハンドラーが成功する必要があり、失敗すると操作全体が失敗します
 - `best-effort`: 一部のハンドラーが失敗してもハンドラーの実行を続行します
+
+`all-or-nothing` は、すでに開始したハンドラーをキャンセルしません。
 
 #### `dispatch(event)`
 

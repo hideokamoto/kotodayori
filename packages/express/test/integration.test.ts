@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import * as http from 'node:http';
-import { expressAdapter } from '../src/index.js';
+import { expressAdapter, expressWebhook } from '../src/index.js';
 import { WebhookRouter, type WebhookEvent, type Verifier } from '@kotodayori/core';
 
 /**
@@ -238,6 +238,44 @@ describe('Express adapter integration tests', () => {
       const receivedHeaders = calls[0][1];
       expect(typeof receivedHeaders['stripe-signature']).toBe('string');
       expect(receivedHeaders['stripe-signature']).toBe('sig_value');
+    } finally {
+      await stopServer(localServer);
+    }
+  });
+
+  it('should pass the raw JSON string to the verifier when the route uses only expressWebhook', async () => {
+    const payload = JSON.stringify(testEvent);
+    const capturingVerifier = vi.fn().mockReturnValue({ event: testEvent });
+    const app = express();
+    app.post(
+      '/webhook',
+      ...expressWebhook(new WebhookRouter(), { verifier: capturingVerifier })
+    );
+    const { server: localServer, baseUrl: localBaseUrl } = await startServer(app);
+
+    try {
+      const response = await fetch(`${localBaseUrl}/webhook`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'stripe-signature': 'test_sig',
+        },
+        body: payload,
+      });
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toEqual({ received: true });
+      expect(capturingVerifier).toHaveBeenCalledOnce();
+      const rawBody = (capturingVerifier.mock.calls as Array<[unknown]>)[0][0];
+      const text =
+        typeof rawBody === 'string'
+          ? rawBody
+          : Buffer.isBuffer(rawBody)
+            ? rawBody.toString('utf8')
+            : undefined;
+      expect(text).toBe(payload);
+      expect(rawBody).not.toEqual(testEvent);
     } finally {
       await stopServer(localServer);
     }

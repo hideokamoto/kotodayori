@@ -46,7 +46,7 @@ The Hono template includes:
 - TypeScript, tsup, and a dev server setup
 - `.env.example` and a README with the template variables
 
-> **Other frameworks**: `--fw=express`, `--fw=lambda`, and `--fw=eventbridge` generate the matching templates.
+> **Other frameworks**: `--fw=express`, `--fw=lambda`, `--fw=eventbridge`, and `--fw=workers` generate the matching templates.
 
 ## Run the project
 

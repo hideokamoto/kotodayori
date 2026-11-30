@@ -325,4 +325,141 @@ describe('handleWebhook', () => {
       expect(handler.mock.calls[0]).toEqual([testEvent]);
     });
   });
+
+  describe('contract', () => {
+    it('returns 400 and does not call the verifier when header casings disagree', async () => {
+      const verifier = vi.fn(okVerifier);
+
+      const result = await handleWebhook(new WebhookRouter(), { verifier }, '{}', {
+        'Stripe-Signature': 'a',
+        'stripe-signature': 'b',
+      });
+
+      expect(result).toEqual({ status: 400, body: { error: 'Conflicting header values' } });
+      expect(verifier).not.toHaveBeenCalled();
+    });
+
+    it('calls the verifier when duplicate header casings have the same value', async () => {
+      const verifier = vi.fn(okVerifier);
+
+      const result = await handleWebhook(new WebhookRouter(), { verifier }, '{}', {
+        'Stripe-Signature': 'a',
+        'stripe-signature': 'a',
+      });
+
+      expect(result.status).toBe(200);
+      expect(verifier).toHaveBeenCalledWith('{}', { 'stripe-signature': 'a' });
+    });
+
+    it('returns 400 and does not call the verifier for a plain object body', async () => {
+      const verifier = vi.fn(okVerifier);
+
+      const result = await handleWebhook(
+        new WebhookRouter(),
+        { verifier },
+        { hello: 1 } as unknown as string,
+        {}
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { error: 'Request body must be a string or Uint8Array' },
+      });
+      expect(verifier).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when the verified event has no string type', async () => {
+      const router = new WebhookRouter();
+      const handler = vi.fn(async () => {});
+      router.on('test.event', handler);
+
+      const missing = await handleWebhook(
+        router,
+        { verifier: () => ({ event: undefined as unknown as WebhookEvent }) },
+        '{}',
+        {}
+      );
+      const untyped = await handleWebhook(
+        router,
+        {
+          verifier: () => ({
+            event: { id: 'evt', type: 1 as unknown as string, data: { object: {} } },
+          }),
+        },
+        '{}',
+        {}
+      );
+
+      expect(missing).toEqual({ status: 400, body: { error: 'Verification failed' } });
+      expect(untyped).toEqual({ status: 400, body: { error: 'Verification failed' } });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when the logger throws during a verification failure', async () => {
+      const logger = {
+        warn: vi.fn(),
+        error: () => {
+          throw new Error('logger down');
+        },
+      };
+      const verifier: Verifier = () => {
+        throw new Error('bad signature');
+      };
+
+      const result = await handleWebhook(new WebhookRouter(), { verifier, logger }, '{}', {});
+
+      expect(result).toEqual({ status: 400, body: { error: 'Verification failed' } });
+    });
+
+    it('passes a thrown non-Error object to onError as the Error cause', async () => {
+      const router = new WebhookRouter();
+      const thrown = { code: 'NOPE' };
+      router.on('test.event', async () => {
+        throw thrown;
+      });
+      const onError = vi.fn();
+
+      const result = await handleWebhook(router, { verifier: okVerifier, onError }, '{}', {});
+
+      expect(result.status).toBe(500);
+      const [error] = onError.mock.calls[0] ?? [];
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).cause).toBe(thrown);
+    });
+
+    it('returns 200 without an unhandled log when middleware skips next', async () => {
+      const onUnhandled = vi.fn().mockResolvedValue(undefined);
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const router = new WebhookRouter({ logger, onUnhandled });
+      router.use(async () => {});
+
+      const result = await handleWebhook(router, { verifier: okVerifier, logger }, '{}', {});
+
+      expect(result).toEqual({ status: 200, body: { received: true } });
+      expect(onUnhandled).not.toHaveBeenCalled();
+      expect(logger.debug).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('returns 200 when best-effort onError handles a handler error', async () => {
+      const router = new WebhookRouter();
+      router.fanout(
+        'test.event',
+        [
+          async () => {
+            throw new Error('nope');
+          },
+        ],
+        {
+          strategy: 'best-effort',
+          onError: () => {},
+        }
+      );
+
+      const result = await handleWebhook(router, { verifier: okVerifier }, '{}', {});
+
+      expect(result).toEqual({ status: 200, body: { received: true } });
+    });
+  });
 });

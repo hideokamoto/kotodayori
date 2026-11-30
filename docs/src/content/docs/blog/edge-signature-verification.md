@@ -73,7 +73,7 @@ The third is to pass the raw request body to the verifier. The signature is comp
 
 ## How `createStripeVerifier` resolves the first requirement
 
-`createStripeVerifier` from `@kotodayori/stripe` removes the first requirement from the caller entirely. It calls `constructEventAsync` unconditionally and never the synchronous form (`packages/stripe/src/index.ts:454`), returning a `Promise` typed as `Verifier<Stripe.Event>` (`packages/stripe/src/index.ts:443`):
+`createStripeVerifier` from `@kotodayori/stripe` removes the first requirement from the caller entirely. It returns a function of type `Verifier<Stripe.Event>` (`packages/stripe/src/index.ts:421`). Calling that function returns `Promise<VerifyResult<Stripe.Event>>`. Inside the function, `constructEventAsync` is called and the synchronous form is not (`packages/stripe/src/index.ts:444`):
 
 ```typescript
 // packages/stripe/src/index.ts
@@ -96,7 +96,7 @@ export function createStripeVerifier(
 }
 ```
 
-Because every Kotodayori adapter already `await`s the verifier before dispatching — for example, the Hono adapter awaits `verifier(rawBody, headers)` at `packages/hono/src/index.ts:64` — an asynchronous verifier is a drop-in on Node as well. `constructEventAsync` runs correctly on Node too, since the Node crypto provider implements both the synchronous and asynchronous methods. The result is a single verifier that covers Node and Edge with no runtime-specific branch; the design intent is recorded in the function's own documentation (`packages/stripe/src/index.ts:393-398`) and the change landed in commit `55a69c4` ("feat(stripe): support Cloudflare Workers / Edge via async verifier", released as `@kotodayori/stripe` 1.1.0).
+Because every HTTP adapter funnels requests through `handleWebhook`, which `await`s the verifier before dispatching (`packages/core/src/index.ts:822`), an asynchronous verifier is a drop-in on Node as well. `constructEventAsync` runs correctly on Node too, since the Node crypto provider implements both the synchronous and asynchronous methods. The result is a single verifier that covers Node and Edge with no runtime-specific branch; the design intent is recorded in the function's own documentation (`packages/stripe/src/index.ts:356-361`) and the change landed in commit `55a69c4` ("feat(stripe): support Cloudflare Workers / Edge via async verifier", released as `@kotodayori/stripe` 1.1.0).
 
 The other two requirements remain the caller's responsibility, because they are construction concerns rather than verification logic: you build the Stripe client and choose its HTTP transport, and you wire the route so the raw body reaches the verifier. The verifier owns only the verification call. A complete Workers setup that satisfies all three is shown in the [Cloudflare Workers guide](/guides/cloudflare-workers).
 

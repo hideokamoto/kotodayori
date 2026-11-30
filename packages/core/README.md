@@ -168,6 +168,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter handlers are now available as 'payment.succeeded', 'payment.failed'
 ```
 
+A mount stays attached to the child router. Handlers and middleware added on the child after `route()` still run, and only for event types that child owns. Direct handlers and mounts run in the order they were registered.
+
 #### `fanout(event, handlers, options)`
 
 Execute multiple handlers in parallel for the same event.
@@ -186,6 +188,8 @@ router.fanout('user.created', [
 **Strategies:**
 - `all-or-nothing` (default): All handlers must succeed or the entire operation fails
 - `best-effort`: Continue executing handlers even if some fail
+
+`all-or-nothing` does not cancel handlers that have already started.
 
 #### `dispatch(event)`
 
@@ -296,10 +300,14 @@ interface Logger {
 
 ### Unhandled events
 
-When an event type has no registered handlers, `dispatch()` still runs the middleware
-chain, logs a `No handlers registered` line, and returns 200. Pass `onUnhandled` to run
-your own logic for those events — metrics, dead-letter queues, targeted alerts — inside
-the same middleware and error-handling path as regular handlers.
+When an event type has no registered handlers, `dispatch()` runs the middleware
+chain, logs a `No handlers registered` line, and resolves with no value.
+`handleWebhook()` returns 200. Pass `onUnhandled` to run your own logic for those
+events, such as metrics, dead-letter queues, or targeted alerts, inside the same
+middleware and error path as regular handlers.
+
+A middleware that returns without calling `next()` acknowledges the delivery.
+`handleWebhook()` returns 200. A filter that should be retried must throw.
 
 ```typescript
 const router = new WebhookRouter<MyEventMap>({

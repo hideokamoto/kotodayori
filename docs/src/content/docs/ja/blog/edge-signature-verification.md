@@ -73,7 +73,7 @@ const stripe = new Stripe(apiKey, {
 
 ## `createStripeVerifier` が 1 つ目の要件をどう解決するか
 
-`@kotodayori/stripe` の `createStripeVerifier` は、1 つ目の要件を呼び出し側から完全に取り除きます。同期版を一切使わず `constructEventAsync` を無条件に呼び出し（`packages/stripe/src/index.ts:454`）、`Verifier<Stripe.Event>` 型の `Promise` を返します（`packages/stripe/src/index.ts:443`）。
+`@kotodayori/stripe` の `createStripeVerifier` は、1 つ目の要件を呼び出し側から完全に取り除きます。戻り値は `Promise` ではなく `Verifier<Stripe.Event>` 型の関数です（`packages/stripe/src/index.ts:421`）。その関数を呼ぶと `Promise<VerifyResult<Stripe.Event>>` が返ります。関数の内部では同期版を使わず `constructEventAsync` を呼びます（`packages/stripe/src/index.ts:444`）。
 
 ```typescript
 // packages/stripe/src/index.ts
@@ -96,7 +96,7 @@ export function createStripeVerifier(
 }
 ```
 
-Kotodayori のすべてのアダプターは、ディスパッチ前に verifier を既に `await` しています。たとえば Hono アダプターは `packages/hono/src/index.ts:64` で `verifier(rawBody, headers)` を await します。そのため非同期 verifier は Node でもそのまま使えます。`constructEventAsync` は Node でも正しく動きます。Node の crypto プロバイダーが同期・非同期の両方のメソッドを実装しているためです。結果として、ランタイム固有の分岐なしに Node と Edge の両方をカバーする単一の verifier になります。この設計意図は関数自身のドキュメントに記録されており（`packages/stripe/src/index.ts:393-398`）、変更はコミット `55a69c4`（"feat(stripe): support Cloudflare Workers / Edge via async verifier"、`@kotodayori/stripe` 1.1.0 としてリリース）で入りました。
+HTTP アダプターはすべて `handleWebhook` を経由し、ディスパッチ前に verifier を `await` します（`packages/core/src/index.ts:822`）。そのため非同期 verifier は Node でもそのまま使えます。`constructEventAsync` は Node でも正しく動きます。Node の crypto プロバイダーが同期・非同期の両方のメソッドを実装しているためです。結果として、ランタイム固有の分岐なしに Node と Edge の両方をカバーする単一の verifier になります。この設計意図は関数自身のドキュメントに記録されており（`packages/stripe/src/index.ts:356-361`）、変更はコミット `55a69c4`（"feat(stripe): support Cloudflare Workers / Edge via async verifier"、`@kotodayori/stripe` 1.1.0 としてリリース）で入りました。
 
 残る 2 つの要件は、検証ロジックではなく構築時の関心事であるため、引き続き呼び出し側の責務です。Stripe クライアントを構築して HTTP トランスポートを選ぶこと、生ボディが verifier に届くようルートを組むことです。verifier が持つのは検証呼び出しだけです。3 つすべてを満たす完全な Workers の構成は [Cloudflare Workers ガイド](/ja/guides/cloudflare-workers)に掲載しています。
 

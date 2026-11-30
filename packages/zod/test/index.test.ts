@@ -1043,16 +1043,26 @@ describe('SchemaRegistry - duplicate registration edge cases', () => {
     consoleWarn.mockRestore();
   });
 
-  it('registerAll does not trigger the duplicate-registration guard', () => {
+  it('registerAll warns on duplicate types by default', () => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const issueOpened = defineEvent('issue.opened', z.object({ id: z.number() }));
 
     const registry = new SchemaRegistry();
     registry.registerAll({ issueOpened });
-    registry.registerAll({ issueOpened }); // Uses Map.set directly — no guard
+    registry.registerAll({ issueOpened });
 
-    // registerAll bypasses register(), so no warning is emitted
-    expect(consoleWarn).not.toHaveBeenCalled();
+    expect(consoleWarn).toHaveBeenCalledOnce();
     consoleWarn.mockRestore();
+  });
+
+  it('registerAll throws on duplicate types when strict is true', () => {
+    const issueOpened = defineEvent('issue.opened', z.object({ id: z.number() }));
+
+    const registry = new SchemaRegistry({ strict: true });
+    registry.registerAll({ issueOpened });
+
+    expect(() => registry.registerAll({ issueOpened })).toThrow(
+      'Schema for event type "issue.opened" is already registered'
+    );
   });
 });

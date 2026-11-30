@@ -691,4 +691,132 @@ describe('eventBridgeAdapter', () => {
       expect(onError).toHaveBeenCalledWith(contextError, webhookEvent);
     });
   });
+
+  describe('detail shape and onError', () => {
+    function bridgeEvent(detail: unknown): EventBridgeEvent<string, unknown> {
+      return {
+        version: '0',
+        id: 'evt_bridge',
+        'detail-type': 'test.event',
+        source: 'stripe',
+        account: '123456789012',
+        time: '2021-01-01T00:00:00Z',
+        region: 'us-east-1',
+        resources: [],
+        detail,
+      };
+    }
+
+    const validDetail = {
+      id: 'evt_ok',
+      type: 'payment_intent.succeeded',
+      data: { object: { id: 'pi_ok' } },
+    };
+
+    it('should reject structural failures without calling onError', async () => {
+      const onError = vi.fn();
+      const handler = vi.fn();
+      router.on('test.event', handler);
+      const lambdaHandler = eventBridgeAdapter(router, { onError });
+      const details = [
+        { type: 'test.event', data: { object: {} } },
+        { id: 'evt_bad_type', data: { object: {} } },
+        { id: 'evt_bad_type', type: 99, data: { object: {} } },
+        { id: 'evt_null_data', type: 'test.event', data: null },
+        { id: 'evt_empty_data', type: 'test.event', data: {} },
+        { id: 'evt_array_data', type: 'test.event', data: [] },
+      ];
+
+      for (const detail of details) {
+        await expect(lambdaHandler(bridgeEvent(detail), mockContext)).rejects.toThrow(
+          'Invalid event detail:'
+        );
+      }
+      expect(onError).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('should dispatch when data.object is null', async () => {
+      const handler = vi.fn().mockResolvedValue(undefined);
+      router.on('test.event', handler);
+      const detail = {
+        id: 'evt_null_object',
+        type: 'test.event',
+        data: { object: null },
+      };
+
+      await eventBridgeAdapter(router)(bridgeEvent(detail), mockContext);
+
+      expect(handler).toHaveBeenCalledWith(
+        detail,
+        expect.objectContaining({ context: mockContext })
+      );
+    });
+
+    it('should await onError when a handler fails', async () => {
+      const handlerError = new Error('Handler error');
+      router.on('payment_intent.succeeded', async () => {
+        throw handlerError;
+      });
+      let release = (): void => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const onError = vi.fn(() => gate);
+      const pending = eventBridgeAdapter(router, { onError })(bridgeEvent(validDetail), mockContext);
+      const settled = vi.fn();
+      void pending.then(settled, settled);
+
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledOnce();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(settled).not.toHaveBeenCalled();
+
+      release();
+      await expect(pending).rejects.toBe(handlerError);
+    });
+
+    it('should await onError when createContext fails', async () => {
+      const contextError = new Error('context failed');
+      const typedRouter = new WebhookRouter<Record<string, WebhookEvent>, { requestId: string }>();
+      let release = (): void => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const onError = vi.fn(() => gate);
+      const pending = eventBridgeAdapter(typedRouter, {
+        onError,
+        createContext: () => {
+          throw contextError;
+        },
+      })(bridgeEvent(validDetail), mockContext);
+      const settled = vi.fn();
+      void pending.then(settled, settled);
+
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledOnce();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(settled).not.toHaveBeenCalled();
+
+      release();
+      await expect(pending).rejects.toBe(contextError);
+    });
+
+    it('should reject with the error thrown by async onError', async () => {
+      const onErrorFailure = new Error('onError failed');
+      router.on('payment_intent.succeeded', async () => {
+        throw new Error('Handler error');
+      });
+      const onError = vi.fn(async () => {
+        throw onErrorFailure;
+      });
+
+      await expect(
+        eventBridgeAdapter(router, { onError })(bridgeEvent(validDetail), mockContext)
+      ).rejects.toBe(onErrorFailure);
+      expect(onError).toHaveBeenCalledOnce();
+    });
+  });
 });

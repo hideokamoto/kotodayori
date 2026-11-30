@@ -12,7 +12,7 @@ This guide builds both for two providers that deliver webhooks in different shap
 
 ## Verifying an HMAC signature
 
-Most providers sign the raw request body with HMAC-SHA256. Web Crypto's `crypto.subtle.verify` compares signatures in constant time, and the same code runs on Node.js 20+, Cloudflare Workers and other edge runtimes:
+Most providers sign the raw request body with HMAC-SHA256. `@kotodayori/core` exports `verifyHmacSha256`, `hmacSha256`, `bytesToHex`, `hexToBytes`, `bytesToBase64`, `base64ToBytes`, and `payloadToText`. Web Crypto's `crypto.subtle.verify` compares signatures in constant time, and the same code runs on Node.js 20+, Cloudflare Workers and other edge runtimes:
 
 ```typescript
 const encoder = new TextEncoder();

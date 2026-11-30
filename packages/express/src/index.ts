@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from 'express';
+import express, { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 import {
   contextProvider,
   handleWebhook,
@@ -43,7 +43,8 @@ export type ExpressAdapterOptionsFor<T extends WebhookEvent, TContext> = Omit<
  * Creates an Express middleware for handling webhooks
  *
  * IMPORTANT: This adapter requires `req.body` to be a raw Buffer or string.
- * Use `express.raw({ type: 'application/json' })` middleware on your webhook route.
+ * Use {@link expressWebhook}, or `express.raw({ type: 'application/json' })` before this middleware.
+ * A parsed JSON body makes the adapter return 400. It does not call the verifier.
  *
  * @example
  * ```typescript
@@ -104,6 +105,31 @@ export function expressAdapter<
       res.status(status).json(body);
     }
   };
+}
+
+/**
+ * Returns `express.raw({ type: 'application/json' })` and {@link expressAdapter}
+ * so `app.post(path, ...expressWebhook(router, options))` keeps the raw body.
+ * `express.raw` exists in Express 4.17.0 and later, which is the peer dependency floor.
+ *
+ * @example
+ * ```typescript
+ * app.post('/webhook', ...expressWebhook(router, {
+ *   verifier: createStripeVerifier(stripe, 'whsec_...'),
+ * }));
+ * ```
+ */
+export function expressWebhook<
+  TEvent extends WebhookEvent = WebhookEvent,
+  TContext = unknown,
+>(
+  router: WebhookDispatcher<NoInfer<TEvent>, TContext>,
+  options: ExpressAdapterOptionsFor<TEvent, NoInfer<TContext>>
+): [RequestHandler, RequestHandler] {
+  return [
+    express.raw({ type: 'application/json' }),
+    expressAdapter(router, options),
+  ];
 }
 
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';

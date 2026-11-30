@@ -60,4 +60,4 @@ function expressAdapter<TEventMap>(
 ): express.RequestHandler
 ```
 
-If the body is already parsed (e.g. by `express.json()`), the adapter will throw. Always put `express.raw({ type: 'application/json' })` before the adapter on the webhook route.
+If the body is already parsed (e.g. by `express.json()`), the adapter responds with **400 Bad Request** and does not call the verifier. Always put `express.raw({ type: 'application/json' })` before the adapter on the webhook route.

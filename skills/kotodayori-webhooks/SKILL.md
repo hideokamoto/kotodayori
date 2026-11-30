@@ -2,7 +2,7 @@
 name: kotodayori-webhooks
 description: >
   Kotodayori: type-safe webhook routing (@kotodayori/core), Stripe helpers
-  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge), Zod
+  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge, workers), Zod
   (@kotodayori/zod), and create-kotodayori scaffolding. Use when implementing
   or debugging webhook routes, signature verification, Stripe event handlers,
   framework adapters, or the create-kotodayori CLI. Keywords: WebhookRouter,
@@ -68,7 +68,7 @@ If the workspace is the **kotodayori monorepo**:
 
 - `packages/core` — router engine and shared types
 - `packages/stripe` — `StripeWebhookRouter`, `createStripeVerifier`, `StripeEventMap`
-- `packages/hono`, `packages/fetch`, `packages/express`, `packages/lambda`, `packages/eventbridge` — adapters (HTTP ones share `handleWebhook` from core)
+- `packages/hono`, `packages/fetch`, `packages/express`, `packages/lambda`, `packages/eventbridge`, Workers template (`--fw=workers`) — adapters (HTTP ones share `handleWebhook` from core)
 - `packages/zod` — runtime validation helpers (peer: `zod` v4+)
 - `packages/create-kotodayori` — `npx create-kotodayori` templates and CLI
 - `examples/sample-hono-stripe`, `examples/sample-express-stripe` — samples using `workspace:*`
@@ -98,7 +98,7 @@ Non-interactive usage:
 npx create-kotodayori my-app --fw=hono --pm=pnpm --skip-install
 ```
 
-Frameworks: `hono`, `express`, `lambda`, `eventbridge`.
+Frameworks: `hono`, `express`, `lambda`, `eventbridge`, `workers`.
 
 Inside the **kotodayori** monorepo you can also run the workspace CLI after `pnpm --filter create-kotodayori build`, then point `node packages/create-kotodayori/dist/index.js ...` at a target directory. After generating samples there, set `@kotodayori/*` to `workspace:*` and `"private": true` when appropriate.
 

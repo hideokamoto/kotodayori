@@ -335,7 +335,7 @@ interface ExpressAdapterOptions {
 
 **Key Implementation Details**:
 - Validates raw body is Buffer or string (a `Buffer` is passed to the verifier as a `Uint8Array`)
-- Throws error if body is already parsed (common mistake)
+- Responds with 400 and does not call the verifier if the body is already parsed (common mistake)
 - Error handling follows same pattern as Hono adapter
 
 **Tests**: `packages/express/test/express-adapter.test.ts`

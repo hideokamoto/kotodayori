@@ -21,7 +21,7 @@ export interface HonoAdapterOptions<
   /** Webhook verifier function for signature validation and event parsing */
   verifier: Verifier<T>;
   /** Custom error handler */
-  onError?: (error: Error, event?: T) => Promise<void> | void;
+  onError?: (error: Error, event: T) => Promise<void> | void;
   /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
   logger?: Logger;
   /**

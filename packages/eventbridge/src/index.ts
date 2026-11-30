@@ -13,7 +13,7 @@ import {
  */
 export interface EventBridgeAdapterOptions<TContext = EventBridgeInvocation> {
   /** Custom error handler */
-  onError?: (error: Error, event: WebhookEvent) => void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
   /**
    * Builds the per-invocation context passed to handlers as their second argument.
    * Defaults to `{ event, context }` (an {@link EventBridgeInvocation}). Required when
@@ -83,7 +83,8 @@ export function eventBridgeAdapter<TContext = unknown>(
       throw new Error('Invalid event detail: missing or invalid "type" field');
     }
 
-    if (!detailObj['data'] || typeof detailObj['data'] !== 'object' || detailObj['data'] === null) {
+    const data = detailObj['data'];
+    if (typeof data !== 'object' || data === null || !('object' in data)) {
       throw new Error('Invalid event detail: missing or invalid "data" field');
     }
 
@@ -100,7 +101,7 @@ export function eventBridgeAdapter<TContext = unknown>(
       const error = err instanceof Error ? err : new Error(String(err));
 
       if (onError) {
-        onError(error, webhookEvent);
+        await onError(error, webhookEvent);
       }
 
       throw error;

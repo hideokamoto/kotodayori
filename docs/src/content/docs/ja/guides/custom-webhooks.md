@@ -12,7 +12,7 @@ Kotodayori は Stripe 専用ではありません。次の 2 つを用意すれ�
 
 ## HMAC 署名の検証
 
-多くのプロバイダーは、生のリクエストボディを HMAC-SHA256 で署名します。Web Crypto の `crypto.subtle.verify` は署名を定時間で比較し、同じコードが Node.js 20 以降、Cloudflare Workers などのエッジランタイムでも動きます。
+多くのプロバイダーは、生のリクエストボディを HMAC-SHA256 で署名します。`@kotodayori/core` は `verifyHmacSha256`、`hmacSha256`、`bytesToHex`、`hexToBytes`、`bytesToBase64`、`base64ToBytes`、`payloadToText` を出しています。Web Crypto の `crypto.subtle.verify` は署名を定時間で比較し、同じコードが Node.js 20 以降、Cloudflare Workers などのエッジランタイムでも動きます。
 
 ```typescript
 const encoder = new TextEncoder();

@@ -150,7 +150,7 @@ interface HonoAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
    * Logger for adapter diagnostics such as verification failures
@@ -362,23 +362,23 @@ The adapter automatically returns appropriate HTTP responses:
 
 ```json
 {
-  "success": true
+  "received": true
 }
 ```
 
-### Verification Failed (401 Unauthorized)
+### Verification failed (400 Bad Request)
 
 ```json
 {
-  "error": "Webhook verification failed"
+  "error": "Verification failed"
 }
 ```
 
-### Handler Error (500 Internal Server Error)
+### Handler error (500 Internal Server Error)
 
 ```json
 {
-  "error": "Webhook processing failed"
+  "error": "Internal server error"
 }
 ```
 
