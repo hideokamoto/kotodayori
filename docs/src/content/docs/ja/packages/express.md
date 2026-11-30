@@ -60,4 +60,4 @@ function expressAdapter<TEventMap>(
 ): express.RequestHandler
 ```
 
-ボディが既にパース済みの場合（例: `express.json()` 使用時）、アダプターはエラーをスローします。Webhook ルートでは、アダプターの前に必ず `express.raw({ type: 'application/json' })` を配置してください。
+ボディが既にパース済みの場合（例: `express.json()` 使用時）、アダプターは **400 Bad Request** を返し、verifier は呼び出されません。Webhook ルートでは、アダプターの前に必ず `express.raw({ type: 'application/json' })` を配置してください。

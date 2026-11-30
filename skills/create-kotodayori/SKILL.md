@@ -3,7 +3,7 @@ name: create-kotodayori
 description: >
   Scaffold a new Kotodayori Stripe webhook handler project with the
   create-kotodayori CLI (npx create-kotodayori) using the Hono, Express, AWS
-  Lambda, or AWS EventBridge template. Use when the user wants to create,
+  Lambda, AWS EventBridge, or Cloudflare Workers template. Use when the user wants to create,
   scaffold, bootstrap, or start a new Kotodayori / Stripe webhook project, asks
   which create-kotodayori flags to pass (--fw, --pm, --skip-install, --skill,
   --no-skill), or wants to run the generated project against the Stripe CLI.
