@@ -110,6 +110,7 @@ export function expressAdapter<
 /**
  * Returns `express.raw({ type: 'application/json' })` and {@link expressAdapter}
  * so `app.post(path, ...expressWebhook(router, options))` keeps the raw body.
+ * `express.raw` exists in Express 4.17.0 and later, which is the peer dependency floor.
  *
  * @example
  * ```typescript

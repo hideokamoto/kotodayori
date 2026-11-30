@@ -1669,6 +1669,43 @@ describe('WebhookRouter', () => {
       expect(onUnhandled).toHaveBeenCalledWith(updated);
     });
 
+    it('runs a mount and a later parent handler in registration order', async () => {
+      const parent = new WebhookRouter({ logger: silentLogger });
+      const child = new WebhookRouter();
+      const order: string[] = [];
+      child.on('created', async () => {
+        order.push('child');
+      });
+      parent.route('customer', child);
+      parent.on('customer.created', async () => {
+        order.push('parent');
+      });
+
+      await parent.dispatch({ id: 'evt_c', type: 'customer.created', data: { object: {} } });
+
+      expect(order).toEqual(['child', 'parent']);
+    });
+
+    it('keeps a parent handler registered before route ahead of handlers added on the child later', async () => {
+      const parent = new WebhookRouter({ logger: silentLogger });
+      const child = new WebhookRouter();
+      const order: string[] = [];
+      parent.on('customer.created', async () => {
+        order.push('before');
+      });
+      parent.route('customer', child);
+      child.on('created', async () => {
+        order.push('child');
+      });
+      parent.on('customer.created', async () => {
+        order.push('after');
+      });
+
+      await parent.dispatch({ id: 'evt_c', type: 'customer.created', data: { object: {} } });
+
+      expect(order).toEqual(['before', 'child', 'after']);
+    });
+
     it('runs handlers added on the child after route', async () => {
       const onUnhandled = vi.fn().mockResolvedValue(undefined);
       const parent = new WebhookRouter({ logger: silentLogger, onUnhandled });

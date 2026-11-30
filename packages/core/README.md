@@ -168,6 +168,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter handlers are now available as 'payment.succeeded', 'payment.failed'
 ```
 
+A mount stays attached to the child router. Handlers and middleware added on the child after `route()` still run, and only for event types that child owns. Direct handlers and mounts run in the order they were registered.
+
 #### `fanout(event, handlers, options)`
 
 Execute multiple handlers in parallel for the same event.

@@ -137,7 +137,7 @@ function expressAdapter<TEventMap>(
 
 ### expressWebhook
 
-Returns `express.raw({ type: 'application/json' })` and `expressAdapter` as a pair.
+Returns `express.raw({ type: 'application/json' })` and `expressAdapter` as a pair. Requires Express 4.17.0 or later, which is when `express.raw` was added.
 
 ```typescript
 app.post('/webhook', ...expressWebhook(router, { verifier }));

@@ -164,6 +164,8 @@ mainRouter.route('payment', paymentRouter);
 // paymentRouter のハンドラーは 'payment.succeeded'、'payment.failed' として利用可能になります
 ```
 
+マウントは子ルーターを参照したままです。`route()` の後に子へ追加したハンドラーとミドルウェアも動き、子が持つイベント型だけにかかります。直接のハンドラーとマウントは、登録した順に実行されます。
+
 #### `fanout(event, handlers, options)`
 
 同じイベントに対して複数のハンドラーを並列に実行します。

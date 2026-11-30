@@ -254,15 +254,15 @@ function parseEventTypesForRegistration(
   return events;
 }
 
-function appendEventHandlers<TContext>(
-  handlers: Map<string, EventHandler<WebhookEvent, TContext>[]>,
-  eventType: string,
-  ...toAppend: EventHandler<WebhookEvent, TContext>[]
-): void {
-  const existing = handlers.get(eventType) ?? [];
-  existing.push(...toAppend);
-  handlers.set(eventType, existing);
-}
+type OwnedRegistration<TContext> =
+  | { kind: 'handler'; eventType: string; handler: EventHandler<WebhookEvent, TContext> }
+  | {
+      kind: 'mount';
+      prefix: string;
+      // route() already checked the child. The list only needs the lookup target.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      child: WebhookRouter<any, any>;
+    };
 
 async function runFanoutHandlers<TContext>(
   evt: WebhookEvent,
@@ -419,11 +419,8 @@ export class WebhookRouter<
   TEventMap extends Record<string, WebhookEvent> = DefaultEventMap,
   TContext = unknown,
 > implements WebhookDispatcher<TEventMap[keyof TEventMap] | WebhookEvent, TContext> {
-  private handlers: Map<string, EventHandler<WebhookEvent, TContext>[]> = new Map();
+  private registrations: OwnedRegistration<TContext>[] = [];
   private middlewares: Middleware<WebhookEvent, TContext>[] = [];
-  // route() already checked the child. The list only needs the lookup target.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private mounts: { prefix: string; child: WebhookRouter<any, any> }[] = [];
   private readonly logger: Logger;
   private readonly onUnhandled: EventHandler<WebhookEvent, TContext> | undefined;
 
@@ -471,7 +468,7 @@ export class WebhookRouter<
 
     const bound = handler as EventHandler<WebhookEvent, TContext>;
     for (const event of events) {
-      appendEventHandlers(this.handlers, event, bound);
+      this.registrations.push({ kind: 'handler', eventType: event, handler: bound });
     }
     return this;
   }
@@ -501,7 +498,7 @@ export class WebhookRouter<
       ([TContext] extends [TChildContext] ? unknown : never)
   ): this {
     assertNonBlankString(prefix, 'Route prefix cannot be an empty string or whitespace');
-    this.mounts.push({ prefix, child: router });
+    this.registrations.push({ kind: 'mount', prefix, child: router });
     return this;
   }
 
@@ -561,7 +558,7 @@ export class WebhookRouter<
       );
     };
 
-    appendEventHandlers(this.handlers, event, fanoutHandler);
+    this.registrations.push({ kind: 'handler', eventType: event, handler: fanoutHandler });
     return this;
   }
 
@@ -585,25 +582,25 @@ export class WebhookRouter<
     );
   }
 
-  private matchingMounts(lookupType: string): typeof this.mounts {
-    const matched: typeof this.mounts = [];
-    for (const mount of this.mounts) {
-      if (!lookupType.startsWith(`${mount.prefix}.`)) {
-        continue;
-      }
-      if (mount.child.owns(lookupType.slice(mount.prefix.length + 1))) {
-        matched.push(mount);
-      }
-    }
-    return matched;
+  private owns(lookupType: string): boolean {
+    return this.registrations.some((registration) => this.registrationOwns(registration, lookupType));
   }
 
-  private owns(lookupType: string): boolean {
-    const direct = this.handlers.get(lookupType);
-    if (direct !== undefined && direct.length > 0) {
-      return true;
+  private registrationOwns(registration: OwnedRegistration<TContext>, lookupType: string): boolean {
+    switch (registration.kind) {
+      case 'handler':
+        return registration.eventType === lookupType;
+      case 'mount': {
+        if (!lookupType.startsWith(`${registration.prefix}.`)) {
+          return false;
+        }
+        return registration.child.owns(lookupType.slice(registration.prefix.length + 1));
+      }
+      default: {
+        const _exhaustive: never = registration;
+        return _exhaustive;
+      }
     }
-    return this.matchingMounts(lookupType).length > 0;
   }
 
   private async runOwned(
@@ -612,10 +609,10 @@ export class WebhookRouter<
     args: ContextArgs<TContext>,
     reportUnhandled: boolean
   ): Promise<void> {
-    const handlers = [...(this.handlers.get(lookupType) ?? [])];
-    const mounts = this.matchingMounts(lookupType);
+    const registrations = this.registrations.slice();
+    const steps = registrations.filter((registration) => this.registrationOwns(registration, lookupType));
 
-    if (reportUnhandled && handlers.length === 0 && mounts.length === 0) {
+    if (reportUnhandled && steps.length === 0) {
       logUnregisteredEventType(
         this.logger,
         `No handlers registered for event type "${event.type}" (id: ${event.id})`
@@ -624,18 +621,26 @@ export class WebhookRouter<
       return;
     }
 
-    for (const handler of handlers) {
-      await handler(event, ...args);
-    }
-
-    for (const mount of mounts) {
-      const suffix = lookupType.slice(mount.prefix.length + 1);
-      await runWithMiddleware(
-        event,
-        mount.child.middlewares,
-        () => mount.child.runOwned(event, suffix, args, false),
-        ...args
-      );
+    for (const step of steps) {
+      switch (step.kind) {
+        case 'handler':
+          await step.handler(event, ...args);
+          break;
+        case 'mount': {
+          const suffix = lookupType.slice(step.prefix.length + 1);
+          await runWithMiddleware(
+            event,
+            step.child.middlewares,
+            () => step.child.runOwned(event, suffix, args, false),
+            ...args
+          );
+          break;
+        }
+        default: {
+          const _exhaustive: never = step;
+          throw new Error(`Unknown registration: ${String(_exhaustive)}`);
+        }
+      }
     }
   }
 }
@@ -908,7 +913,12 @@ export function hexToBytes(hex: string): Uint8Array | null {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes));
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
 }
 
 /** Returns null when `base64` is not valid base64. */

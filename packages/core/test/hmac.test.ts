@@ -28,7 +28,18 @@ describe('hmac helpers', () => {
   it('round-trips base64 and returns null for invalid base64', () => {
     const bytes = new Uint8Array([1, 2, 3, 250]);
     expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
+    expect(bytesToBase64(new Uint8Array())).toBe('');
     expect(base64ToBytes('@@@@')).toBeNull();
+  });
+
+  it('encodes a payload larger than the argument-spread limit', () => {
+    const small = new Uint8Array(32).fill(7);
+    expect(bytesToBase64(small)).toBe(btoa(String.fromCharCode(...small)));
+
+    const large = new Uint8Array(1_048_576);
+    large[0] = 1;
+    large[large.length - 1] = 2;
+    expect(base64ToBytes(bytesToBase64(large))).toEqual(large);
   });
 
   it('decodes a byte payload as UTF-8 text and returns a string payload unchanged', () => {
