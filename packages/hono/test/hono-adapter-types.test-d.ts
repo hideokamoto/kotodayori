@@ -87,9 +87,7 @@ describe('honoAdapter generic inference', () => {
       verifier,
       onError: (_error, event) => {
         // onError receives the verifier's event type, not `unknown`.
-        expectTypeOf(event).toEqualTypeOf<
-          CreatedEvent | UpdatedEvent | DriftEvent | undefined
-        >();
+        expectTypeOf(event).toEqualTypeOf<CreatedEvent | UpdatedEvent | DriftEvent>();
       },
     });
     expectTypeOf(handler).toBeFunction();

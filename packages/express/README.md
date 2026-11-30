@@ -135,6 +135,14 @@ function expressAdapter<TEventMap>(
 
 **Returns:** An Express `RequestHandler` middleware
 
+### expressWebhook
+
+Returns `express.raw({ type: 'application/json' })` and `expressAdapter` as a pair.
+
+```typescript
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+```
+
 ### ExpressAdapterOptions
 
 ```typescript
@@ -189,16 +197,19 @@ app.post('/webhook', express.raw({ type: 'application/json' }), expressAdapter(r
 
 ## Important: Raw Body Requirement
 
-For webhook signature verification to work, you **must** use `express.raw()` middleware before the webhook handler:
+Signature verification needs the raw request body. Use `expressWebhook`, or register `express.raw()` before `expressAdapter`.
 
 ```typescript
-// ✅ Correct - raw body is available for verification
+// expressWebhook installs express.raw({ type: 'application/json' }) and the adapter.
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+
+// The same middleware, written out.
 app.post('/webhook',
   express.raw({ type: 'application/json' }),
   expressAdapter(router, { verifier })
 );
 
-// ❌ Wrong - body will be parsed as JSON, verification will fail
+// A parsed body makes the adapter return 400. The adapter does not call the verifier.
 app.use(express.json());
 app.post('/webhook', expressAdapter(router, { verifier }));
 ```
@@ -352,23 +363,23 @@ The adapter automatically returns appropriate HTTP responses:
 
 ```json
 {
-  "success": true
+  "received": true
 }
 ```
 
-### Verification Failed (401 Unauthorized)
+### Verification failed (400 Bad Request)
 
 ```json
 {
-  "error": "Webhook verification failed"
+  "error": "Verification failed"
 }
 ```
 
-### Handler Error (500 Internal Server Error)
+### Handler error (500 Internal Server Error)
 
 ```json
 {
-  "error": "Webhook processing failed"
+  "error": "Internal server error"
 }
 ```
 
@@ -405,7 +416,7 @@ describe('Webhook handler', () => {
       .send(mockPayload)
       .expect(200);
 
-    expect(response.body).toEqual({ success: true });
+    expect(response.body).toEqual({ received: true });
     expect(processed).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expectTypeOf } from 'vitest';
-import type { Request } from 'express';
+import express, { type Request } from 'express';
 import { WebhookRouter, type Verifier, type WebhookEvent } from '@kotodayori/core';
-import { expressAdapter } from '../src/index.js';
+import { expressAdapter, expressWebhook } from '../src/index.js';
 
 const verifier: Verifier<WebhookEvent> = () => ({ event: { id: 'e', type: 't', data: { object: null } } });
 
@@ -25,6 +25,11 @@ describe('expressAdapter per-request context', () => {
         return { tenant: String(req.headers['x-tenant']) };
       },
     });
+  });
+
+  it('spreads expressWebhook into app.post', () => {
+    const app = express();
+    app.post('/webhook', ...expressWebhook(new WebhookRouter(), { verifier }));
   });
 
   it('checks the createContext return type', () => {

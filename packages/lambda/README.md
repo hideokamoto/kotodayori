@@ -109,8 +109,10 @@ Creates an AWS Lambda handler from a Kotodayori webhook router.
 function lambdaAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: LambdaAdapterOptions
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 ```
+
+The handler accepts API Gateway payload format 1.0 and payload format 2.0. Both return `APIGatewayProxyResult`.
 
 **Parameters:**
 
@@ -133,7 +135,7 @@ interface LambdaAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
    * Logger for adapter diagnostics such as verification failures
@@ -148,7 +150,7 @@ interface LambdaAdapterOptions {
    * @optional
    * @default (event, context) => ({ event, context })
    */
-  createContext?: (event: APIGatewayProxyEvent, context: Context) => TContext | Promise<TContext>;
+  createContext?: (event: APIGatewayProxyEvent | APIGatewayProxyEventV2, context: Context) => TContext | Promise<TContext>;
 }
 ```
 
@@ -341,9 +343,9 @@ export const handler = lambdaAdapter(router, {
 });
 ```
 
-## Response Format
+## Error Responses
 
-### Success Response (200)
+### Success (200)
 
 ```json
 {
@@ -351,23 +353,23 @@ export const handler = lambdaAdapter(router, {
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"success\":true}"
+  "body": "{\"received\":true}"
 }
 ```
 
-### Verification Failed (401)
+### Verification failed (400)
 
 ```json
 {
-  "statusCode": 401,
+  "statusCode": 400,
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"error\":\"Webhook verification failed\"}"
+  "body": "{\"error\":\"Verification failed\"}"
 }
 ```
 
-### Processing Error (500)
+### Handler error (500)
 
 ```json
 {
@@ -375,7 +377,7 @@ export const handler = lambdaAdapter(router, {
   "headers": {
     "Content-Type": "application/json"
   },
-  "body": "{\"error\":\"Webhook processing failed\"}"
+  "body": "{\"error\":\"Internal server error\"}"
 }
 ```
 

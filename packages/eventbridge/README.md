@@ -171,7 +171,7 @@ interface EventBridgeAdapterOptions {
    * Custom error handler
    * @optional
    */
-  onError?: (error: Error, event: WebhookEvent) => void;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 
   /**
    * Builds the per-invocation context passed to handlers as their second argument.

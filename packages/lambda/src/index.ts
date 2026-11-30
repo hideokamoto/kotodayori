@@ -1,4 +1,9 @@
-import type { APIGatewayProxyEvent, APIGatewayProxyResult, Context } from 'aws-lambda';
+import type {
+  APIGatewayProxyEvent,
+  APIGatewayProxyEventV2,
+  APIGatewayProxyResult,
+  Context,
+} from 'aws-lambda';
 import {
   contextProvider,
   handleWebhook,
@@ -18,7 +23,7 @@ export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent, TCo
   /** Webhook verifier function for signature validation and event parsing */
   verifier: Verifier<T>;
   /** Custom error handler */
-  onError?: (error: Error, event?: T) => Promise<void> | void;
+  onError?: (error: Error, event: T) => Promise<void> | void;
   /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
   logger?: Logger;
   /**
@@ -27,14 +32,20 @@ export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent, TCo
    * router's context type is not satisfied by `LambdaInvocation`. Errors are handled
    * like handler errors.
    */
-  createContext?: ContextFactory<[event: APIGatewayProxyEvent, context: Context], TContext>;
+  createContext?: ContextFactory<[event: LambdaProxyEvent, context: Context], TContext>;
 }
+
+/**
+ * API Gateway payload format 1.0 or payload format 2.0.
+ * Both carry `body`, `isBase64Encoded`, and `headers`.
+ */
+export type LambdaProxyEvent = APIGatewayProxyEvent | APIGatewayProxyEventV2;
 
 /**
  * The default per-invocation context: the API Gateway event and the Lambda context
  */
 export interface LambdaInvocation {
-  event: APIGatewayProxyEvent;
+  event: LambdaProxyEvent;
   context: Context;
 }
 
@@ -46,7 +57,7 @@ export type LambdaAdapterOptionsFor<T extends WebhookEvent, TContext> = Omit<
   LambdaAdapterOptions<T, TContext>,
   'createContext'
 > &
-  ContextFactoryOption<LambdaInvocation, TContext, [event: APIGatewayProxyEvent, context: Context]>;
+  ContextFactoryOption<LambdaInvocation, TContext, [event: LambdaProxyEvent, context: Context]>;
 
 /**
  * Creates an AWS Lambda handler for handling webhooks
@@ -77,11 +88,11 @@ export function lambdaAdapter<
 >(
   router: WebhookDispatcher<NoInfer<TEvent>, TContext>,
   options: LambdaAdapterOptionsFor<TEvent, NoInfer<TContext>>
-): (event: APIGatewayProxyEvent, context: Context) => Promise<APIGatewayProxyResult> {
+): (event: LambdaProxyEvent, context: Context) => Promise<APIGatewayProxyResult> {
   const { createContext } = options as LambdaAdapterOptions<TEvent, TContext>;
 
   return async (
-    lambdaEvent: APIGatewayProxyEvent,
+    lambdaEvent: LambdaProxyEvent,
     lambdaContext: Context
   ): Promise<APIGatewayProxyResult> => {
     if (lambdaEvent.body == null) {
@@ -101,7 +112,7 @@ export function lambdaAdapter<
       router,
       options,
       rawBody,
-      headersFromIncomingHeaders(lambdaEvent.headers),
+      headersForVerifier(lambdaEvent),
       contextProvider(createContext, [lambdaEvent, lambdaContext], invocation)
     );
     return {
@@ -110,6 +121,24 @@ export function lambdaAdapter<
       headers: { 'Content-Type': 'application/json' },
     };
   };
+}
+
+function headersForVerifier(event: LambdaProxyEvent): Record<string, string | undefined> {
+  const merged: Record<string, string | string[] | undefined | null> = {
+    ...(event.headers ?? {}),
+  };
+  if ('multiValueHeaders' in event && event.multiValueHeaders) {
+    for (const [key, values] of Object.entries(event.multiValueHeaders)) {
+      const current = merged[key];
+      if ((current === undefined || current === null) && values && values.length > 0) {
+        const first = values[0];
+        if (first !== undefined) {
+          merged[key] = first;
+        }
+      }
+    }
+  }
+  return headersFromIncomingHeaders(merged);
 }
 
 export { WebhookRouter, type WebhookDispatcher, type WebhookEvent, type EventHandler, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';

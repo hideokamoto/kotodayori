@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { APIGatewayProxyEvent, Context } from 'aws-lambda';
+import type { APIGatewayProxyEvent, APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { lambdaAdapter } from '../src/index.js';
 import { WebhookRouter, type Verifier, type WebhookEvent } from '@kotodayori/core';
 
@@ -357,6 +357,79 @@ describe('lambdaAdapter', () => {
 
     expect(result.statusCode).toBe(400);
     expect(JSON.parse(result.body)).toEqual({ error: 'Request body cannot be empty' });
+  });
+
+  it('should verify a payload format 2.0 event and return 200', async () => {
+    const handler = vi.fn().mockResolvedValue(undefined);
+    router.on('payment_intent.succeeded', handler);
+    const body = JSON.stringify(testEvent);
+    const v2Event = {
+      version: '2.0',
+      body,
+      isBase64Encoded: false,
+      headers: { 'stripe-signature': 'test_signature' },
+    } as APIGatewayProxyEventV2;
+
+    const result = await lambdaAdapter(router, { verifier: mockVerifier })(v2Event, mockContext);
+
+    expect(mockVerifier).toHaveBeenCalledWith(
+      body,
+      expect.objectContaining({ 'stripe-signature': 'test_signature' })
+    );
+    expect(handler).toHaveBeenCalledOnce();
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body)).toEqual({ received: true });
+  });
+
+  it('should pass the first multiValueHeaders value when that header is absent', async () => {
+    mockEvent.headers = { 'content-type': 'application/json' };
+    mockEvent.multiValueHeaders = {
+      'stripe-signature': ['sig_from_multi', 'sig_second'],
+    };
+
+    await lambdaAdapter(router, { verifier: mockVerifier })(
+      mockEvent as APIGatewayProxyEvent,
+      mockContext
+    );
+
+    expect(mockVerifier).toHaveBeenCalledWith(
+      JSON.stringify(testEvent),
+      expect.objectContaining({
+        'content-type': 'application/json',
+        'stripe-signature': 'sig_from_multi',
+      })
+    );
+  });
+
+  it('should keep a header value when multiValueHeaders also has that key', async () => {
+    mockEvent.headers = { 'stripe-signature': 'from-headers' };
+    mockEvent.multiValueHeaders = { 'stripe-signature': ['from-multi'] };
+
+    await lambdaAdapter(router, { verifier: mockVerifier })(
+      mockEvent as APIGatewayProxyEvent,
+      mockContext
+    );
+
+    expect(mockVerifier).toHaveBeenCalledWith(
+      JSON.stringify(testEvent),
+      expect.objectContaining({ 'stripe-signature': 'from-headers' })
+    );
+  });
+
+  it('should treat null or undefined headers as an empty header map', async () => {
+    for (const headers of [null, undefined]) {
+      mockVerifier = vi.fn().mockReturnValue({ event: testEvent });
+      const event = {
+        body: JSON.stringify(testEvent),
+        headers,
+        isBase64Encoded: false,
+      } as APIGatewayProxyEvent;
+
+      const result = await lambdaAdapter(router, { verifier: mockVerifier })(event, mockContext);
+
+      expect(result.statusCode).toBe(200);
+      expect(mockVerifier).toHaveBeenCalledWith(JSON.stringify(testEvent), {});
+    }
   });
 
   describe('per-invocation context', () => {
