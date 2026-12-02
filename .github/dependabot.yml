@@ -17,11 +17,9 @@ updates:
       - "npm"
     # Group related dependencies
     groups:
-      # Isolated so a stripe bump always lands as its own PR — this is the
-      # detection mechanism for issue #54 (StripeEventMap drift). See
-      # packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md for the full policy.
-      # The existing `check-stripe-events` job in ci.yml blocks the merge if
-      # the SDK update introduces event types StripeEventMap doesn't cover.
+      # Isolated so a stripe bump always lands as its own PR. StripeEventMap is
+      # derived from Stripe.Event, so the package typecheck fails if that union
+      # no longer has a literal `type` on each member.
       stripe:
         patterns:
           - "stripe"

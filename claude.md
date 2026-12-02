@@ -9,9 +9,9 @@ This document provides comprehensive context for Claude Code and AI assistants w
 **Key Characteristics**:
 - Type-safe webhook routing with full TypeScript support
 - Framework-agnostic core with adapters for popular platforms
-- First-class Stripe support with 351+ event types
+- First-class Stripe support with event types from the installed `stripe` package
 - Monorepo structure using pnpm workspaces
-- Node.js >= 18 required
+- Node.js >= 22.23.4 for this repo. `create-kotodayori` accepts Node.js >= 20.19.0
 
 ## Architecture
 
@@ -50,17 +50,17 @@ packages/
 - `WebhookRouter<TEventMap>` - Base router class with generic event type support
 - `WebhookEvent` - Base event interface
 - `Verifier` - Type for signature verification functions
-- `HandlerFunction<TEvent>` - Type for event handler functions
-- `MiddlewareFunction` - Type for middleware functions
+- `EventHandler<TEvent>` - Type for event handler functions
+- `Middleware` - Type for middleware functions
 
 **Key Methods**:
 ```typescript
 class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
-  on(event: string | string[], handler: HandlerFunction): this
-  use(middleware: MiddlewareFunction): this
+  on(event: string | string[], handler: EventHandler): this
+  use(middleware: Middleware): this
   group(prefix: string, callback: (router: this) => void): this
   route(prefix: string, router: WebhookRouter): this
-  fanout(event: string, handlers: HandlerFunction[], options?: FanoutOptions): this
+  fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
   dispatch(event: WebhookEvent): Promise<void>
 }
 ```
@@ -84,73 +84,16 @@ class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
 
 **Main Exports**:
 - `StripeWebhookRouter` - Extends `WebhookRouter` with Stripe-specific types
-- `StripeEventMap` - Type map of all 351+ Stripe event types
+- `StripeEventMap` - Type map of all Stripe event types from the installed `stripe` package
 - `createStripeVerifier(stripe, secret)` - Factory for Stripe signature verification
 - Re-exports from `@kotodayori/core` for convenience
 
 **CRITICAL: StripeEventMap Maintenance**:
-The `StripeEventMap` type definition is **manually maintained** and maps event type strings to Stripe SDK types.
+`StripeEventMap` is derived from `Stripe.Event` and maps each event type string to the SDK event.
 
-**Current Coverage** (351+ events across categories):
-- account.* (14 events)
-- application_fee.* (2 events)
-- balance.* (1 event)
-- billing.* (3 events)
-- billing_portal.* (3 events)
-- capability.* (2 events)
-- cash_balance.* (1 event)
-- charge.* (13 events)
-- checkout.session.* (3 events)
-- climate.* (4 events)
-- coupon.* (3 events)
-- credit_note.* (3 events)
-- customer.* (7 events)
-- customer_cash_balance_transaction.* (1 event)
-- dispute.* (5 events)
-- entitlements.* (2 events)
-- event.* (1 event)
-- file.* (1 event)
-- financial_connections.* (4 events)
-- identity.* (1 event)
-- invoice.* (19 events)
-- invoiceitem.* (3 events)
-- issuing.* (19 events)
-- mandate.* (1 event)
-- payment_intent.* (9 events)
-- payment_link.* (2 events)
-- payment_method.* (5 events)
-- payout.* (7 events)
-- person.* (3 events)
-- plan.* (3 events)
-- price.* (3 events)
-- product.* (3 events)
-- promotion_code.* (2 events)
-- quote.* (4 events)
-- radar.* (1 event)
-- refund.* (3 events)
-- reporting.* (2 events)
-- review.* (2 events)
-- setup_intent.* (4 events)
-- sigma.* (1 event)
-- source.* (8 events)
-- subscription.* (4 events)
-- subscription_schedule.* (6 events)
-- tax.* (3 events)
-- tax_rate.* (3 events)
-- terminal.* (1 event)
-- test_helpers.* (1 event)
-- topup.* (4 events)
-- transfer.* (4 events)
-- treasury.* (15 events)
+**Maintenance**:
+Bump `stripe`, then run `pnpm typecheck` and `pnpm test` in `packages/stripe`.
 
-**Maintenance Process**:
-1. Update Stripe peer dependency in `packages/stripe/package.json`
-2. Run `cd packages/stripe && pnpm run check-events`
-3. Manually update `StripeEventMap` to match SDK changes
-4. Verify types compile: `pnpm typecheck`
-5. Run tests: `pnpm test`
-
-See `packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md` for detailed maintenance procedures.
 
 **Tests**: `packages/stripe/test/stripe-router.test.ts`
 
@@ -165,6 +108,7 @@ See `packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md` for detailed maintenance pr
 - `SchemaRegistry<TEventMap>` - Runtime schema registry for validation
 - `withValidation(registry, options)` - Middleware for runtime validation
 - `createZodVerifier(options)` - Verifier wrapper that validates after signature verification
+- `createValidatedRouter(definitions, options)` - Router with `withValidation` for a `defineEvent` record
 - `WebhookValidationError` - Custom error class for validation failures
 - `UnknownEventTypeError` - Error for unregistered event types
 
@@ -216,22 +160,11 @@ src/
     └── install.ts                # Dependency installation with package managers
 ```
 
-**CLI Options**:
-```bash
-npx create-kotodayori [project-name] [options]
-
-Options:
-  --fw, --framework <name>    Framework choice (hono, express, lambda, eventbridge)
-  --pm, --package-manager <pm> Package manager (pnpm, npm, yarn, bun)
-  --skip-install              Skip dependency installation
-  -h, --help                  Display help message
-```
-
-**Current Framework Support**:
-- ✅ Hono (enabled)
-- 🚧 Express (coming soon)
-- 🚧 Lambda (coming soon)
-- 🚧 EventBridge (coming soon)
+**CLI flags** (`src/cli.ts`):
+`--fw` / `--framework` is `hono | express | lambda | eventbridge | workers`.
+`--pm` / `--package-manager` is `pnpm | npm | yarn | bun`.
+`--skip-install`, `--skill`, `--no-skill`, `--help`, `--version`.
+`FRAMEWORKS` lives in `src/cli.ts`. `generateProject` copies a template. Prompts ask for the project name, framework, package manager, install, and agent skill.
 
 **Template System**:
 - Templates located in `packages/create-kotodayori/templates/`
@@ -437,90 +370,14 @@ interface EventBridgeAdapterOptions {
 
 ### Adding a New Scaffolding Template
 
-1. **Create Template Directory**:
-   ```bash
-   mkdir -p packages/create-kotodayori/templates/framework-name
-   ```
-
-2. **Add Template Files**:
-   - `.env.example` - Environment variables
-   - `.gitignore`
-   - `README.md` - Use `{{PROJECT_NAME}}` and `{{PACKAGE_MANAGER}}` variables
-   - `package.json` - Use template variables
-   - `tsconfig.json`, `tsup.config.ts`
-   - `src/index.ts` - Main application file
-   - `src/handlers/` - Example event handlers
-
-3. **Create Generator** (`packages/create-kotodayori/src/generators/framework-name.ts`):
-   ```typescript
-   import { copyTemplate, replaceInFile } from '../utils/files';
-
-   export async function generateFrameworkProject(
-     projectName: string,
-     packageManager: string
-   ): Promise<void> {
-     const templateDir = path.join(__dirname, '../../templates/framework-name');
-     await copyTemplate(templateDir, projectName);
-
-     // Replace template variables
-     const replacements = {
-       '{{PROJECT_NAME}}': projectName,
-       '{{PACKAGE_MANAGER}}': packageManager,
-     };
-
-     await replaceInFile(
-       path.join(projectName, 'package.json'),
-       replacements
-     );
-     await replaceInFile(
-       path.join(projectName, 'README.md'),
-       replacements
-     );
-   }
-   ```
-
-4. **Enable in CLI** (`packages/create-kotodayori/src/prompts.ts`):
-   - Add framework to `FRAMEWORKS` array
-   - Implement generation logic in `src/index.ts`
-
-5. **Add Tests** (`packages/create-kotodayori/src/generators/framework-name.test.ts`)
+1. Add `packages/create-kotodayori/templates/<framework>/`.
+2. Add a thin generator that calls `generateProject` (`src/generators/project.ts`). `files.ts` exports `copyTemplate`.
+3. Add the framework to `FRAMEWORKS` in `src/cli.ts`, a `case` in `src/index.ts`, and a prompt choice in `src/prompts.ts`.
+4. Update `skills/create-kotodayori/SKILL.md`. `src/skill.test.ts` checks the Node.js range and the flag list.
 
 ### Updating Stripe Events
 
-**When Stripe SDK is Updated**:
-
-1. **Update Peer Dependency**:
-   ```bash
-   cd packages/stripe
-   # Edit package.json to update stripe version
-   pnpm install
-   ```
-
-2. **Check for Event Changes**:
-   ```bash
-   pnpm run check-events
-   ```
-   This script compares the event map against the Stripe SDK and reports:
-   - Events in SDK but missing from map
-   - Events in map but not in SDK
-
-3. **Manually Update StripeEventMap**:
-   - Open `packages/stripe/src/index.ts`
-   - Add new events to the type map following existing patterns
-   - Remove obsolete events if any
-
-4. **Verify Compilation**:
-   ```bash
-   cd ../..
-   pnpm typecheck
-   ```
-
-5. **Run Tests**:
-   ```bash
-   pnpm test
-   ```
-
-6. **Update Documentation**: Update event count in this file and README.md
+`StripeEventMap` is `{ [E in Stripe.Event as E['type']]: E }`. Bump the `stripe` peer, run `pnpm install`, then `pnpm typecheck` in `packages/stripe`.
 
 ### Adding Features to Core Router
 
@@ -532,7 +389,7 @@ interface EventBridgeAdapterOptions {
 
 3. **Support Flexible Parameters**: Accept both single values and arrays where appropriate
    ```typescript
-   on(event: string | string[], handler: HandlerFunction): this
+   on(event: string | string[], handler: EventHandler): this
    ```
 
 4. **Update Interface**: Add method signatures to `WebhookRouter` class
@@ -547,7 +404,7 @@ class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
   // New method
   public onMultiple(
     events: Array<keyof TEventMap>,
-    handler: HandlerFunction<TEventMap[keyof TEventMap]>
+    handler: EventHandler<TEventMap[keyof TEventMap]>
   ): this {
     for (const event of events) {
       this.on(event as string, handler);
@@ -1128,11 +985,9 @@ router.on('event', handler);
 
 ## Important Files Reference
 
-### Critical Files (Manual Maintenance Required)
+### Stripe event types
 
-- `packages/stripe/src/index.ts` - **StripeEventMap** (351+ event types)
-- `packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md` - Event map maintenance guide
-- `packages/stripe/scripts/check-events.ts` - Event map validation script
+- `packages/stripe/src/index.ts` - `StripeEventMap`, derived from `Stripe.Event`
 
 ### Core Implementation Files
 
@@ -1163,7 +1018,7 @@ router.on('event', handler);
 ### Common Issues
 
 **Issue**: Type errors after updating Stripe SDK
-**Solution**: Update StripeEventMap manually, run `pnpm run check-events`
+**Solution**: Run `pnpm typecheck` in `packages/stripe`. `StripeEventMap` follows `Stripe.Event`.
 
 **Issue**: Signature verification failing in Express
 **Solution**: Ensure `express.raw({ type: 'application/json' })` middleware is used
@@ -1230,7 +1085,7 @@ router.on('event', handler);
 
 Kotodayori is a production-ready, type-safe webhook routing library with:
 - **8 packages** with clear separation of concerns
-- **351+ Stripe event types** with full type safety
+- **Stripe event types from the installed `stripe` package** with full type safety
 - **Zod validation integration** for runtime schema validation
 - **Framework-agnostic core** with adapters for major platforms
 - **Scaffolding tool** for quick project setup via `npx create-kotodayori`

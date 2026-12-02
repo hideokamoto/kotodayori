@@ -50,13 +50,17 @@ Hono テンプレートには次が含まれます：
 
 ## プロジェクトを実行する
 
-生成が完了したら、開発サーバーを起動します：
+Hono と Express の `dev` は `.env` を読みます。例のファイルをコピーして Stripe のキーを入れ、サーバーを起動します。
 
 ```bash
 cd my-webhook-handler
-cp .env.example .env   # STRIPE_API_KEY と STRIPE_WEBHOOK_SECRET を設定
-pnpm dev
+cp .env.example .env
+pnpm run dev
 ```
+
+Lambda と EventBridge に `dev` はありません。`pnpm run build` でビルドします。各 README に SAM の見本があります。`template.yaml` は含まれません。
+
+Workers は `.dev.vars` と `pnpm run dev`（`wrangler dev`、ポート 8787）です。`.env.example` は使いません。
 
 あとは必要に応じてハンドラーをカスタマイズし、イベントを追加してください。
 

@@ -37,35 +37,24 @@ yarn add @kotodayori/zod @kotodayori/core zod
 ### Basic Validation with Middleware
 
 ```typescript
-import { WebhookRouter } from '@kotodayori/core';
-import { SchemaRegistry, withValidation, createEventSchema } from '@kotodayori/zod';
+import { SchemaRegistry, withValidation, createEventSchema, createValidatedRouter, defineEvent } from '@kotodayori/zod';
 import { z } from 'zod';
 
-// Define schemas for your events
-const issueOpenedSchema = createEventSchema('issue.opened', z.object({
+const issueOpened = defineEvent('issue.opened', z.object({
   id: z.number(),
   title: z.string(),
   body: z.string().optional(),
   labels: z.array(z.string()),
 }));
 
-const issueClosedSchema = createEventSchema('issue.closed', z.object({
+const issueClosed = defineEvent('issue.closed', z.object({
   id: z.number(),
   closedAt: z.string().datetime(),
 }));
 
-// Create a schema registry
-const registry = new SchemaRegistry()
-  .register('issue.opened', issueOpenedSchema)
-  .register('issue.closed', issueClosedSchema);
-
-// Create router with validation middleware
-const router = new WebhookRouter();
-
-router.use(withValidation(registry));
+const router = createValidatedRouter({ issueOpened, issueClosed });
 
 router.on('issue.opened', async (event) => {
-  // event.data.object is validated and typed!
   const issue = event.data.object;
   console.log(`Issue #${issue.id}: ${issue.title}`);
 });
@@ -219,6 +208,8 @@ function withValidation<TEventMap>(
 ): Middleware
 ```
 
+When the schema describes `data.object`, validation writes `id`, `type`, and `data.object` back onto the event the router dispatched. Other fields, such as `created` and `data.previous_attributes`, stay.
+
 **Options:**
 
 ```typescript
@@ -251,6 +242,20 @@ router.use(withValidation(registry, {
     console.error('Validation failed:', error);
   },
 }));
+```
+
+### createValidatedRouter
+
+Build a router whose event map comes from `defineEvent` records, and install `withValidation`.
+
+```typescript
+function createValidatedRouter<TDefs, TContext = unknown>(
+  definitions: TDefs,
+  options?: {
+    router?: WebhookRouterOptions<TContext>;
+    validation?: ValidationMiddlewareOptions;
+  }
+): WebhookRouter<InferEventMap<TDefs>, TContext>
 ```
 
 ### createZodVerifier
@@ -419,7 +424,7 @@ router.use(withValidation(registry, {
   onError: (error) => {
     if (error instanceof WebhookValidationError) {
       console.error(`Validation failed for ${error.eventType}`);
-      console.error('Zod errors:', error.zodError.errors);
+      console.error('Zod errors:', error.zodError.issues);
     }
   },
 }));

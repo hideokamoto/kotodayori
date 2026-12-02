@@ -19,7 +19,7 @@ pnpm add @kotodayori/express express
 
 ## Usage
 
-You **must** use `express.raw({ type: 'application/json' })` so the route receives the raw body. Do not use `express.json()` for the webhook route.
+You **must** use `express.raw({ type: 'application/json' })` so the route receives the raw body. Do not use `express.json()` for the webhook route. `expressWebhook(router, options)` returns that `express.raw` middleware and `expressAdapter` as a pair. The templates and the Express sample keep the two calls explicit.
 
 ```typescript
 import express from 'express';

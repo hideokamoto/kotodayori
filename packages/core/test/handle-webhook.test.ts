@@ -372,10 +372,11 @@ describe('handleWebhook', () => {
       const router = new WebhookRouter();
       const handler = vi.fn(async () => {});
       router.on('test.event', handler);
+      const logger = { warn: vi.fn(), error: vi.fn() };
 
       const missing = await handleWebhook(
         router,
-        { verifier: () => ({ event: undefined as unknown as WebhookEvent }) },
+        { verifier: () => ({ event: undefined as unknown as WebhookEvent }), logger },
         '{}',
         {}
       );
@@ -385,6 +386,7 @@ describe('handleWebhook', () => {
           verifier: () => ({
             event: { id: 'evt', type: 1 as unknown as string, data: { object: {} } },
           }),
+          logger,
         },
         '{}',
         {}
@@ -392,6 +394,7 @@ describe('handleWebhook', () => {
 
       expect(missing).toEqual({ status: 400, body: { error: 'Verification failed' } });
       expect(untyped).toEqual({ status: 400, body: { error: 'Verification failed' } });
+      expect(logger.error).toHaveBeenCalledTimes(2);
       expect(handler).not.toHaveBeenCalled();
     });
 

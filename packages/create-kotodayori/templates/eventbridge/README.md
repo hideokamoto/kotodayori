@@ -4,13 +4,13 @@ A Stripe webhook handler built with [Kotodayori](https://github.com/hideokamoto/
 
 ## Architecture
 
-This project uses the **Stripe → EventBridge → Lambda** architecture:
+Stripe can send events to Amazon EventBridge. This Lambda receives that delivery. EventBridge has already authenticated the event, so this handler does not check a Stripe signature.
 
-1. Stripe sends webhooks to a receiver Lambda (or API Gateway)
-2. The receiver publishes events to AWS EventBridge
-3. EventBridge routes events to this Lambda handler based on rules
+1. In the Stripe Dashboard, add an Amazon EventBridge destination.
+2. In AWS, associate the partner event source. Its name starts with `aws.partner/stripe.com/`.
+3. Add a rule on that partner event bus whose `source` prefix is `aws.partner/stripe.com`.
 
-**No signature verification is needed** in this handler because AWS EventBridge guarantees the authenticity of events.
+`detail` on the delivery is the Stripe event (`id`, `type`, `data.object`).
 
 ## Getting Started
 
@@ -23,10 +23,10 @@ This project uses the **Stripe → EventBridge → Lambda** architecture:
 ### 2. Build the Handler
 
 ```bash
-{{PACKAGE_MANAGER}} build
+{{PACKAGE_MANAGER}} run build
 ```
 
-The compiled handler will be in `dist/index.cjs`.
+The compiled handler will be in `dist/index.js`.
 
 ## Project Structure
 
@@ -49,26 +49,18 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 
 Resources:
-  # EventBridge bus for Stripe events
-  StripeEventBus:
-    Type: AWS::Events::EventBus
-    Properties:
-      Name: stripe-events
-
-  # Lambda function that processes Stripe events from EventBridge
   WebhookFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: dist/index.handler
-      Runtime: nodejs20.x
+      Runtime: nodejs22.x
       Events:
-        StripePaymentEvents:
+        StripePartnerEvents:
           Type: EventBridgeRule
           Properties:
-            EventBusName: !Ref StripeEventBus
             Pattern:
               source:
-                - stripe
+                - prefix: aws.partner/stripe.com
 ```
 
 Deploy:

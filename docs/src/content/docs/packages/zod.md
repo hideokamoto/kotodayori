@@ -51,7 +51,7 @@ router.use(withValidation(registry));
 
 ## Verifier wrapper
 
-You can also validate at verification time with `createZodVerifier`, which wraps your existing verifier and runs Zod validation on the parsed event before returning it.
+You can also validate at verification time with `createZodVerifier`, which wraps your existing verifier and runs Zod validation on the parsed event before returning it. A schema failure there is HTTP 400, because it happens in the verifier. The same failure inside `withValidation` is HTTP 500, because it happens during dispatch.
 
 ## Unknown events
 

@@ -8,6 +8,7 @@ import {
   SchemaRegistry,
   withValidation,
   createZodVerifier,
+  createValidatedRouter,
   WebhookValidationError,
   UnknownEventTypeError,
   type InferEventMap,
@@ -204,7 +205,7 @@ describe('SchemaRegistry', () => {
       data: { object: { id: 'not-a-number' } },
     };
 
-    expect(() => registry.validate(invalidEvent)).toThrow();
+    expect(() => registry.validate(invalidEvent)).toThrow(WebhookValidationError);
   });
 
   it('passes through unknown events', () => {
@@ -641,6 +642,41 @@ describe('withValidation middleware', () => {
     expect((receivedEvent.data.object as Record<string, unknown>).extraField).toBeUndefined();
   });
 
+  it('keeps event fields the object schema does not describe', async () => {
+    const issueOpened = defineEvent('issue.opened', z.object({ id: z.number() }));
+    const registry = new SchemaRegistry().registerAll({ issueOpened });
+    const handler = vi.fn();
+    const router = new WebhookRouter().use(withValidation(registry)).on('issue.opened', handler);
+    const event = {
+      id: 'evt_123',
+      type: 'issue.opened',
+      created: 1710000000,
+      data: { object: { id: 1 }, previous_attributes: { id: 0 } },
+    };
+
+    await router.dispatch(event);
+
+    const received = handler.mock.calls[0][0];
+    expect(received.created).toBe(1710000000);
+    expect(received.data.previous_attributes).toEqual({ id: 0 });
+    expect(received).toBe(event);
+  });
+
+  it('createValidatedRouter validates events from defineEvent', async () => {
+    const issueOpened = defineEvent('issue.opened', z.object({ id: z.number(), title: z.string() }));
+    const router = createValidatedRouter({ issueOpened });
+    const handler = vi.fn();
+    router.on('issue.opened', handler);
+
+    await router.dispatch({
+      id: 'evt_1',
+      type: 'issue.opened',
+      data: { object: { id: 2, title: 'T' } },
+    });
+
+    expect(handler.mock.calls[0][0].data.object).toEqual({ id: 2, title: 'T' });
+  });
+
   it('applies transformations to field values', async () => {
     // Schema with transformation: transforms string to uppercase
     const issueOpened = defineEvent(
@@ -803,7 +839,7 @@ describe('createZodVerifier', () => {
     expect(caught).toBeInstanceOf(WebhookValidationError);
     expect((caught as WebhookValidationError).name).toBe('WebhookValidationError');
     expect((caught as WebhookValidationError).message).toContain(
-      'Event validation failed for "issue.opened":'
+      'Validation failed for event type "issue.opened":'
     );
   });
 

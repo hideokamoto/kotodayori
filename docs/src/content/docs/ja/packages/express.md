@@ -19,7 +19,7 @@ pnpm add @kotodayori/express express
 
 ## 使い方
 
-Webhook ルートでは **`express.raw({ type: 'application/json' })`** を使用して、生のリクエストボディを受け取るようにしてください。Webhook ルートに `express.json()` を使用しないでください。
+Webhook ルートでは **`express.raw({ type: 'application/json' })`** を使用して、生のリクエストボディを受け取るようにしてください。Webhook ルートに `express.json()` を使用しないでください。`expressWebhook(router, options)` は、その `express.raw` と `expressAdapter` を組にして返します。テンプレートと Express のサンプルは、2 つの呼び出しを分けたままにしています。
 
 ```typescript
 import express from 'express';

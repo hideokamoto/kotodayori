@@ -62,7 +62,7 @@ await router.dispatch({
 ### カスタム Verifier を使う
 
 ```typescript
-import type { Verifier } from '@kotodayori/core';
+import { hexToBytes, payloadToText, verifyHmacSha256, type Verifier } from '@kotodayori/core';
 
 // Verifier for CircleCI outbound webhooks: `circleci-signature: v1=<hex HMAC-SHA256 of the raw body>`
 function createCircleCIVerifier(secret: string): Verifier {
@@ -72,18 +72,11 @@ function createCircleCIVerifier(secret: string): Verifier {
       .map((part) => part.trim())
       .find((part) => part.startsWith('v1='))
       ?.slice('v1='.length);
-    if (!v1 || !/^(?:[0-9a-f]{2})+$/i.test(v1)) {
+    const signature = v1 ? hexToBytes(v1) : null;
+    if (!signature) {
       throw new Error('Missing or malformed circleci-signature header');
     }
-
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
-    );
-    const signature = new Uint8Array(v1.match(/../g)!.map((pair) => parseInt(pair, 16)));
-    const data = typeof payload === 'string' ? encoder.encode(payload) : new Uint8Array(payload);
-    // crypto.subtle.verify compares in constant time
-    if (!(await crypto.subtle.verify('HMAC', key, signature, data))) {
+    if (!(await verifyHmacSha256(secret, payload, signature))) {
       throw new Error('Invalid signature');
     }
 
@@ -92,8 +85,7 @@ function createCircleCIVerifier(secret: string): Verifier {
       throw new Error('Missing circleci-event-type header');
     }
 
-    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
-    const body = JSON.parse(text);
+    const body = JSON.parse(payloadToText(payload));
     return { event: { id: body.id, type, data: { object: body } } };
   };
 }

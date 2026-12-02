@@ -50,13 +50,17 @@ The Hono template includes:
 
 ## Run the project
 
-After scaffolding finishes, start the dev server:
+Hono and Express load `.env` from the dev script. Copy the example file, fill in the Stripe keys, then start the server:
 
 ```bash
 cd my-webhook-handler
-cp .env.example .env   # fill in your STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET
-pnpm dev
+cp .env.example .env
+pnpm run dev
 ```
+
+Lambda and EventBridge have no `dev` script. Build with `pnpm run build`. The README in each project has a SAM sketch. The project does not include `template.yaml`.
+
+Workers uses `.dev.vars` and `pnpm run dev` (`wrangler dev`, port 8787). It does not read `.env.example`.
 
 Then customize the handlers and add more events as needed.
 

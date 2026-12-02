@@ -20,7 +20,7 @@ pnpm add @kotodayori/stripe stripe
 | エクスポート | 説明 |
 |--------|-------------|
 | `StripeWebhookRouter` | 完全な Stripe イベント型推論を持つルーター |
-| `StripeEventMap` | 351 種類以上の Stripe イベント型マップ |
+| `StripeEventMap` | インストールした `stripe` のイベント型マップ |
 | `createStripeVerifier(stripe, secret)` | Stripe 署名検証のファクトリ関数 |
 | `StripeVerifierRuntimeError` | 署名検証以外の理由で Stripe SDK が失敗したときに Verifier が投げるエラー |
 | `@kotodayori/core` からの再エクスポート | `WebhookRouter`・`WebhookEvent`・`Verifier` など |
@@ -60,15 +60,15 @@ const verifier = createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!
 // アダプターに verifier を渡す（例: honoAdapter(router, { verifier })）
 ```
 
-Verifier は `Stripe-Signature` ヘッダーを検証し、パースされたイベントを返します。検証前に Webhook ボディを JSON パースしないでください。
+Verifier は `Stripe-Signature` ヘッダーを検証し、パースされたイベントを返します。検証前に Webhook ボディを JSON パースしないでください。`stripe-signature` が無い、または空のときは `constructEventAsync` に渡します。SDK は `StripeSignatureVerificationError` を投げ、`handleWebhook` は HTTP 400 を返します。`StripeVerifierRuntimeError` も HTTP 400 です。
 
 署名の不一致、タイムスタンプの期限切れ、ヘッダーの形式不正は、Stripe の `StripeSignatureVerificationError` のまま投げ直します。それ以外の Stripe SDK のエラーは、リクエストではなく実行環境側の問題であることが多いため、`StripeVerifierRuntimeError` で包んで元のエラーを `cause` に保持します。たとえば StackBlitz の WebContainers では、Stripe SDK の Node.js 版ビルドが `crypto.timingSafeEqual` で例外を投げます。その環境では Node.js を `--conditions=worker` 付きで起動し、SDK に Web 標準版のビルドを読み込ませてください。
 
 ## Stripe イベントのカバレッジ
 
-`StripeEventMap` は手動でメンテナンスされており、以下のカテゴリを含む 351 種類以上のイベント型をカバーしています：
+`StripeEventMap` は、インストールした `stripe` の `Stripe.Event` から導出します。次のようなカテゴリを含みます。
 
 - `account.*`・`charge.*`・`checkout.session.*`・`customer.*`
 - `invoice.*`・`payment_intent.*`・`subscription.*` など
 
-全一覧は [Stripe Events API](https://stripe.com/docs/api/events/types) を参照してください。Stripe SDK が更新された際は、stripe パッケージで `pnpm run check-events` を実行して、欠けているイベントや廃止されたイベントを確認してください。
+全一覧は [Stripe Events API](https://stripe.com/docs/api/events/types) を参照してください。イベントの union が変わると、このパッケージの `pnpm typecheck` が失敗します。

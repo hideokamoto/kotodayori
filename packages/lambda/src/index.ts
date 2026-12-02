@@ -10,22 +10,16 @@ import {
   headersFromIncomingHeaders,
   type ContextFactory,
   type ContextFactoryOption,
-  type Logger,
   type WebhookDispatcher,
   type WebhookEvent,
-  type Verifier,
+  type WebhookHandlerOptions,
 } from '@kotodayori/core';
 
 /**
  * Options for the Lambda adapter
  */
-export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = LambdaInvocation> {
-  /** Webhook verifier function for signature validation and event parsing */
-  verifier: Verifier<T>;
-  /** Custom error handler */
-  onError?: (error: Error, event: T) => Promise<void> | void;
-  /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
-  logger?: Logger;
+export interface LambdaAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = LambdaInvocation>
+  extends WebhookHandlerOptions<T> {
   /**
    * Builds the per-invocation context passed to handlers as their second argument.
    * Defaults to `{ event, context }` (a {@link LambdaInvocation}). Required when the
