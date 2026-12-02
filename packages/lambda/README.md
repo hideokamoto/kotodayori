@@ -114,6 +114,8 @@ function lambdaAdapter<TEventMap>(
 
 The handler accepts API Gateway payload format 1.0 and payload format 2.0. Both return `APIGatewayProxyResult`.
 
+When using a REST API integration, configure the API Gateway mapping template so the Lambda receives the **raw** webhook body (for example `$input.body` without `JSON.parse`), and enable **Lambda proxy integration** or otherwise pass through `headers` unchanged. Signature verification depends on the exact bytes Stripe (or your provider) sent.
+
 **Parameters:**
 
 - `router` - A `WebhookRouter` instance from `@kotodayori/core`

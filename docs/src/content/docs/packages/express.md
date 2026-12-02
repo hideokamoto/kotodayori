@@ -15,7 +15,7 @@ The Express adapter connects a Kotodayori router to an Express app. You must pro
 pnpm add @kotodayori/express express
 ```
 
-**Peer dependency**: `express` >= 4.0.0
+**Peer dependency**: `express` >= 4.17.0
 
 ## Usage
 

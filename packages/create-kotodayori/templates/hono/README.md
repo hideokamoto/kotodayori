@@ -49,8 +49,8 @@ stripe trigger payment_intent.succeeded
 
 ```
 src/
-├── index.ts              # Hono app (routes); the entry point on Workers/Bun/Deno
-├── server.ts             # Node.js entry point (@hono/node-server); `npm run dev` runs this
+├── index.ts              # Hono app (routes)
+├── server.ts             # Node.js entry point (@hono/node-server); `{{PACKAGE_MANAGER}} run dev` runs this
 └── handlers/
     ├── payment.ts        # Payment-related event handlers
     └── subscription.ts   # Subscription-related event handlers
@@ -78,42 +78,11 @@ All Stripe event types are fully typed for TypeScript autocomplete and type safe
 {{PACKAGE_MANAGER}} build
 ```
 
-### Deploy to Cloudflare Workers
+This template targets Node.js via `@hono/node-server`. For Cloudflare Workers with `fetchAdapter`, scaffold with `create-kotodayori --fw=workers` instead.
 
-1. Install Wrangler:
+### Deploy to Node or platform hosts
 
-```bash
-{{PACKAGE_MANAGER}} add -D wrangler
-```
-
-2. Create `wrangler.toml`:
-
-```toml
-name = "{{PROJECT_NAME}}"
-main = "src/index.ts"
-compatibility_date = "2024-01-01"
-
-[vars]
-PORT = "8787"
-```
-
-3. Deploy:
-
-```bash
-{{PACKAGE_MANAGER}} wrangler deploy
-```
-
-### Deploy to Other Platforms
-
-This Hono application can be deployed to:
-
-- **Cloudflare Workers** (recommended)
-- **Vercel**
-- **AWS Lambda**
-- **Google Cloud Functions**
-- **Any Node.js hosting**
-
-See the [Hono deployment docs](https://hono.dev/getting-started/basic#starter) for platform-specific instructions.
+This Hono application can run on Vercel, AWS Lambda with an HTTP adapter, Google Cloud Functions, or any Node.js host. See the [Hono deployment docs](https://hono.dev/getting-started/basic#starter) for platform-specific instructions.
 
 ## Resources
 

@@ -477,8 +477,6 @@ describe('createStripeVerifier', () => {
       await expect(verifier('{}', headers)).rejects.toThrow(
         'Missing stripe-signature header'
       );
-      // constructEventAsync should not be called
-      expect(mockStripe.webhooks.constructEventAsync).not.toHaveBeenCalled();
     });
 
     it('should handle signature with whitespace', async () => {

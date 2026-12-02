@@ -20,7 +20,7 @@ pnpm add @kotodayori/stripe stripe
 | Export | Description |
 |--------|-------------|
 | `StripeWebhookRouter` | Router with full Stripe event type inference |
-| `StripeEventMap` | Type map of 351+ Stripe event types |
+| `StripeEventMap` | Manually maintained map of Stripe webhook event names to types |
 | `createStripeVerifier(stripe, secret)` | Factory for Stripe signature verification |
 | `StripeVerifierRuntimeError` | Thrown by the verifier when the Stripe SDK fails for a reason other than signature verification |
 | Re-exports from `@kotodayori/core` | `WebhookRouter`, `WebhookEvent`, `Verifier`, etc. |
@@ -62,11 +62,13 @@ const verifier = createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!
 
 The verifier validates the `Stripe-Signature` header and returns the parsed event. Never parse the webhook body before verification.
 
+A missing or empty `stripe-signature` header throws a plain `Error` (`Missing stripe-signature header`), not `StripeSignatureVerificationError`.
+
 Signature mismatches, expired timestamps and malformed headers are rethrown as Stripe's `StripeSignatureVerificationError`. Any other error from the Stripe SDK is wrapped in `StripeVerifierRuntimeError` with the original error as `cause`, because it usually means the runtime, not the request, is the problem. For example, on StackBlitz WebContainers the Stripe SDK's Node.js build throws from `crypto.timingSafeEqual`; run Node.js with `--conditions=worker` there so the SDK loads its web-standard build.
 
 ## Stripe event coverage
 
-`StripeEventMap` is manually maintained and covers 351+ event types across categories such as:
+`StripeEventMap` is manually maintained. It tracks Stripe webhook event names across categories such as:
 
 - `account.*`, `charge.*`, `checkout.session.*`, `customer.*`
 - `invoice.*`, `payment_intent.*`, `subscription.*`, and more

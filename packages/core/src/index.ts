@@ -146,14 +146,19 @@ export type Verifier<T extends WebhookEvent = WebhookEvent> = (
 export type FanoutStrategy = 'all-or-nothing' | 'best-effort';
 
 /**
- * Fanout options
+ * Fanout options. `onError` is only accepted with `best-effort`.
  */
-export interface FanoutOptions {
-  /** Strategy for handling errors */
-  strategy?: FanoutStrategy;
-  /** Error handler for best-effort strategy */
-  onError?: (error: Error) => void;
-}
+export type FanoutOptions =
+  | {
+      /** Default: stop all handlers when one fails */
+      strategy?: 'all-or-nothing';
+      onError?: never;
+    }
+  | {
+      strategy: 'best-effort';
+      /** Called when an individual handler fails; omitted failures are logged on the router */
+      onError?: (error: Error) => void;
+    };
 
 /**
  * Minimal logger contract used by Kotodayori packages.
@@ -269,6 +274,7 @@ async function runFanoutHandlers<TContext>(
   handlers: EventHandler<WebhookEvent, TContext>[],
   strategy: FanoutStrategy,
   onError: ((error: Error) => void) | undefined,
+  logger: Logger,
   ...args: ContextArgs<TContext>
 ): Promise<void> {
   switch (strategy) {
@@ -282,8 +288,15 @@ async function runFanoutHandlers<TContext>(
         try {
           await handler(evt, ...args);
         } catch (error: unknown) {
+          const err = error instanceof Error ? error : new Error(String(error), { cause: error });
           if (onError) {
-            await onError(error instanceof Error ? error : new Error(String(error), { cause: error }));
+            await onError(err);
+          } else {
+            try {
+              logger.error('Fanout handler failed:', err);
+            } catch {
+              // Logger failures must not prevent other handlers from running.
+            }
           }
         }
       });
@@ -554,6 +567,7 @@ export class WebhookRouter<
         registered as EventHandler<WebhookEvent, TContext>[],
         strategy,
         onError,
+        this.logger,
         ...args
       );
     };
@@ -821,6 +835,11 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
   try {
     const result = await verifier(rawBody, lowercaseWebhookHeaders(headers));
     if (typeof result?.event?.type !== 'string') {
+      try {
+        logger.error('Webhook verification failed: verifier returned an event without a string type', result);
+      } catch {
+        // Logger failures must not prevent the 400 response.
+      }
       return { status: 400, body: { error: 'Verification failed' } };
     }
     event = result.event;

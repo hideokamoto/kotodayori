@@ -233,8 +233,8 @@ export const handler = eventBridgeAdapter(router, {
       stack: error.stack,
     }));
 
-    // Re-throw to send to DLQ
-    throw error;
+    // Optional: log or alert. The adapter rethrows the handler error after onError returns,
+    // which fails the invocation and can route to a DLQ. Throwing here replaces that error.
   },
 });
 ```
@@ -430,11 +430,11 @@ describe('EventBridge handler', () => {
       time: '2024-01-01T00:00:00Z',
       region: 'us-east-1',
       resources: [],
-      detail: JSON.stringify({
+      detail: {
         id: 'evt_123',
         type: 'payment_intent.succeeded',
         data: { object: { id: 'pi_123' } },
-      }),
+      },
     };
 
     await handler(event, {} as any, () => {});

@@ -79,7 +79,7 @@ import { createZodVerifier } from '@kotodayori/zod';
 const verifier = createZodVerifier({
   verifier: createMyCustomVerifier(secret),
   registry,
-  allowUnknownEvents: false, // Reject events without schemas
+  // allowUnknownEvents defaults to true — only registered types are validated strictly
 });
 
 app.post('/webhook', honoAdapter(router, { verifier }));
@@ -408,6 +408,8 @@ const notificationSchema = createEventSchema('notification', z.object({
 
 ## Error Handling
 
+Adapters treat `WebhookValidationError` and `UnknownEventTypeError` from this package as **client errors** and typically respond with **HTTP 400**. Handler throws and other unexpected failures are treated as **server errors** (**HTTP 500**) unless you customize adapter error handling.
+
 ### WebhookValidationError
 
 Thrown when event validation fails:
@@ -419,7 +421,7 @@ router.use(withValidation(registry, {
   onError: (error) => {
     if (error instanceof WebhookValidationError) {
       console.error(`Validation failed for ${error.eventType}`);
-      console.error('Zod errors:', error.zodError.errors);
+      console.error('Zod issues:', error.zodError.issues);
     }
   },
 }));

@@ -50,12 +50,22 @@ The Hono template includes:
 
 ## Run the project
 
-After scaffolding finishes, start the dev server:
+After scaffolding finishes, start the dev server. The steps depend on the template:
+
+**Hono and Express** (Node, default scaffold):
 
 ```bash
 cd my-webhook-handler
 cp .env.example .env   # fill in your STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET
-pnpm dev
+pnpm dev   # loads .env via --env-file-if-exists
+```
+
+**Cloudflare Workers** (`--fw=workers`):
+
+```bash
+cd my-webhook-handler
+cp .dev.vars.example .dev.vars   # fill in STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET
+pnpm dev   # runs wrangler dev, which loads .dev.vars
 ```
 
 Then customize the handlers and add more events as needed.

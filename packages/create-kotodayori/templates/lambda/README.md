@@ -29,7 +29,7 @@ Then edit `.env` and add your Stripe API keys:
 {{PACKAGE_MANAGER}} build
 ```
 
-The compiled handler will be in `dist/index.cjs`.
+The compiled handler will be in `dist/index.js`.
 
 ## Project Structure
 

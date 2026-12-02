@@ -2,7 +2,7 @@
 name: kotodayori-webhooks
 description: >
   Kotodayori: type-safe webhook routing (@kotodayori/core), Stripe helpers
-  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge, workers), Zod
+  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge), Workers template with fetch, Zod
   (@kotodayori/zod), and create-kotodayori scaffolding. Use when implementing
   or debugging webhook routes, signature verification, Stripe event handlers,
   framework adapters, or the create-kotodayori CLI. Keywords: WebhookRouter,
@@ -84,7 +84,7 @@ If the workspace is the **kotodayori monorepo**:
 ### TypeScript + adapters
 
 - Do not pass `StripeEventMap` as the adapter's type argument. The adapters' generic is a single event type (`TEvent extends WebhookEvent`), not an event map, so `honoAdapter<StripeEventMap>(...)` fails with TS2344. Omit it: `honoAdapter(router, { verifier })` and `expressAdapter(router, { verifier })` infer the event type from the router and `createStripeVerifier`.
-- Prefer full Stripe event names in `router.on('customer.subscription.created', ...)` over `router.group(...)` when you need precise `event.data.object` typing (`group()` registers handlers as generic `WebhookEvent` today).
+- `group(prefix, (g) => g.on('created', ...))` keeps the concrete event type for `prefix.created`. `group().use()` registers middleware on the **parent** router for every event; use `route(prefix, childRouter)` when middleware must be scoped to a prefix only.
 
 ### Errors
 

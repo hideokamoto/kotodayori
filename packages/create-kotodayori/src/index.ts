@@ -12,6 +12,7 @@ import { generateEventBridgeProject } from './generators/eventbridge.js';
 import { generateWorkersProject } from './generators/workers.js';
 import { logger } from './utils/logger.js';
 import { pathExists, isEmpty, copyAgentSkill } from './utils/files.js';
+import { assertValidProjectName } from './utils/projectName.js';
 
 async function main() {
   try {
@@ -28,13 +29,18 @@ async function main() {
 
     // Get full configuration (prompting for missing values)
     const configInput: Partial<ProjectConfig> = {};
-    if (cliOptions.projectName) configInput.projectName = cliOptions.projectName;
+    if (cliOptions.projectName) {
+      assertValidProjectName(cliOptions.projectName);
+      configInput.projectName = cliOptions.projectName;
+    }
     if (cliOptions.framework) configInput.framework = cliOptions.framework;
     if (cliOptions.packageManager) configInput.packageManager = cliOptions.packageManager;
     if (cliOptions.skipInstall !== undefined) configInput.shouldInstall = !cliOptions.skipInstall;
     if (cliOptions.agentSkills !== undefined) configInput.agentSkills = cliOptions.agentSkills;
 
     const config = await promptForConfig(configInput);
+
+    assertValidProjectName(config.projectName);
 
     // Determine target directory
     const targetDir = path.resolve(process.cwd(), config.projectName);

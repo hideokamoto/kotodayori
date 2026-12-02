@@ -50,8 +50,8 @@ When updating the `stripe` package:
 
 ## stripe SDK Version Policy
 
-- **devDependency**: `^22.0.0` — the pinned range used for local development and CI builds.
-- **peerDependency**: `>=17.0.0` — the minimum version consumers must provide.
+- **devDependency**: `^23.0.0` — the pinned range used for local development and CI builds.
+- **peerDependency**: `>=23.0.0` — the minimum version consumers must provide.
 - **Bumping**: handled by Dependabot (see below), or manually via `pnpm update stripe`.
   Before merging any stripe bump — Dependabot-authored or manual — confirm
   `pnpm run check-events` is green. The CI `check-stripe-events` job enforces

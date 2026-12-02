@@ -479,7 +479,7 @@ router.on('customer.subscription.created', async (event) => {
 
 - Node.js >= 18
 - TypeScript >= 5.3
-- Express >= 4.0.0
+- Express >= 4.17.0
 
 ## Related Packages
 

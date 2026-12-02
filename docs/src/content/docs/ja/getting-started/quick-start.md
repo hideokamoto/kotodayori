@@ -50,12 +50,22 @@ Hono テンプレートには次が含まれます：
 
 ## プロジェクトを実行する
 
-生成が完了したら、開発サーバーを起動します：
+生成が完了したら開発サーバーを起動します。テンプレートによって手順が異なります。
+
+**Hono / Express**（Node、既定のスキャフォールド）:
 
 ```bash
 cd my-webhook-handler
 cp .env.example .env   # STRIPE_API_KEY と STRIPE_WEBHOOK_SECRET を設定
-pnpm dev
+pnpm dev   # --env-file-if-exists で .env を読み込み
+```
+
+**Cloudflare Workers**（`--fw=workers`）:
+
+```bash
+cd my-webhook-handler
+cp .dev.vars.example .dev.vars   # STRIPE_API_KEY と STRIPE_WEBHOOK_SECRET を設定
+pnpm dev   # wrangler dev（.dev.vars を読み込み）
 ```
 
 あとは必要に応じてハンドラーをカスタマイズし、イベントを追加してください。

@@ -98,7 +98,7 @@ export function eventBridgeAdapter<TContext = unknown>(
         contextProvider(createContext, [eventBridgeEvent, lambdaContext], invocation)
       );
     } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const error = err instanceof Error ? err : new Error(String(err), { cause: err });
 
       if (onError) {
         await onError(error, webhookEvent);

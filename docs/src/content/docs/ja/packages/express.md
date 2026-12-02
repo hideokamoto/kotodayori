@@ -15,7 +15,7 @@ Express アダプターは、Kotodayori ルーターを Express アプリに接�
 pnpm add @kotodayori/express express
 ```
 
-**ピア依存関係**: `express` >= 4.0.0
+**ピア依存関係**: `express` >= 4.17.0
 
 ## 使い方
 

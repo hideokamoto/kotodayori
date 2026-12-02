@@ -7,7 +7,7 @@ description: Framework-agnostic webhook routing engine
 [![npm downloads](https://img.shields.io/npm/dm/%40kotodayori%2Fcore.svg)](https://www.npmjs.com/package/@kotodayori/core)
 [![license](https://img.shields.io/npm/l/%40kotodayori%2Fcore.svg)](https://www.npmjs.com/package/@kotodayori/core)
 
-The core package provides the webhook routing engine with no framework dependencies. All adapters (Hono, Express, Lambda, EventBridge) build on top of it.
+The core package provides the webhook routing engine with no framework dependencies. All adapters (Hono, Fetch, Express, Lambda, EventBridge) build on top of it.
 
 ## Installation
 
@@ -22,19 +22,19 @@ pnpm add @kotodayori/core
 | `WebhookRouter<TEventMap>` | Base router class with generic event type support |
 | `WebhookEvent` | Base event interface |
 | `Verifier` | Type for signature verification functions |
-| `HandlerFunction<TEvent>` | Type for event handler functions |
-| `MiddlewareFunction` | Type for middleware functions |
+| `EventHandler<TEvent, TContext>` | Type for event handler functions |
+| `Middleware<TEvent, TContext>` | Type for middleware functions |
 
 ## Key methods
 
 ```typescript
-class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
-  on(event: string | string[], handler: HandlerFunction): this
-  use(middleware: MiddlewareFunction): this
-  group(prefix: string, callback: (router: this) => void): this
+class WebhookRouter<TEventMap extends Record<string, WebhookEvent>, TContext = unknown> {
+  on(event: string | string[], handler: EventHandler): this
+  use(middleware: Middleware): this
+  group(prefix: string, callback: (router: PrefixedRouter) => void): this
   route(prefix: string, router: WebhookRouter): this
-  fanout(event: string, handlers: HandlerFunction[], options?: FanoutOptions): this
-  dispatch(event: WebhookEvent): Promise<void>
+  fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
+  dispatch(event: WebhookEvent, context?: TContext): Promise<void>
 }
 ```
 
@@ -82,7 +82,7 @@ router.use(async (event, next) => {
 
 See [Middleware](/guides/middleware/) for more patterns.
 
-## Migrating custom verifiers to `Uint8Array` (breaking in the next major release)
+## Migrating custom verifiers to `Uint8Array` (shipped in core 2.0.0)
 
 `Verifier` now takes `payload: string | Uint8Array` instead of `string | Buffer`, so the published types no longer need `@types/node` (Cloudflare Workers, Deno). Node.js `Buffer` is a `Uint8Array` subclass, so Express and Lambda behave the same at runtime. Two things in your own verifiers may need changes:
 

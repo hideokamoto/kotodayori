@@ -82,7 +82,7 @@ create-kotodayori [project-name] [options]
 
 4. **Install, after approval:** `cd my-webhook-handler && pnpm install` (use the chosen package manager).
 
-5. **Run the project.** The scripts are `dev` (Hono: `tsx watch src/server.ts`; Express: `tsx watch src/index.ts`; Cloudflare Workers: `wrangler dev`) and `build` (all templates: `tsup`). Run them with `<pm> run dev` / `<pm> run build`. See "Known gaps" below before you start the dev server.
+5. **Run the project.** Hono and Express use `<pm> run dev` (`tsx watch --env-file-if-exists=.env`). Workers uses `wrangler dev` (loads `.dev.vars`). Lambda and EventBridge use `tsup` via `<pm> run build`; Workers uses `wrangler deploy` instead of a `build` script.
 
 6. **Test with the Stripe CLI** (Hono/Express/Workers, after approval). The webhook route is `POST /webhook`; Hono/Express listen on `PORT` (default `3000`), the Workers template listens on wrangler dev's default `8787`:
 
@@ -92,12 +92,6 @@ create-kotodayori [project-name] [options]
    ```
 
    Put the `whsec_...` secret that `stripe listen` prints into `STRIPE_WEBHOOK_SECRET`.
-
-## Known gaps in the generated templates (create-kotodayori 1.1.3)
-
-These were reproduced with Node.js 22.22.0, tsx 4.23.15, and pnpm. Re-check them after upgrading the CLI.
-
-- **`.env` is not loaded.** The Hono and Express templates read `process.env` and stop with `STRIPE_API_KEY environment variable is required` when the variables are only in `.env`. Either export the variables in the shell, or start the dev server with `--env-file=.env` (`<pm> exec tsx watch --env-file=.env src/server.ts` for Hono, `src/index.ts` for Express). The Workers template reads secrets from `.dev.vars` instead — `wrangler dev` loads it automatically, so it does not share this gap.
 
 ## Stripe CLI constraints (from docs.stripe.com)
 

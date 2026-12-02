@@ -9,7 +9,7 @@ This document provides comprehensive context for Claude Code and AI assistants w
 **Key Characteristics**:
 - Type-safe webhook routing with full TypeScript support
 - Framework-agnostic core with adapters for popular platforms
-- First-class Stripe support with 351+ event types
+- First-class Stripe support with StripeEventMap entries
 - Monorepo structure using pnpm workspaces
 - Node.js >= 18 required
 
@@ -50,17 +50,17 @@ packages/
 - `WebhookRouter<TEventMap>` - Base router class with generic event type support
 - `WebhookEvent` - Base event interface
 - `Verifier` - Type for signature verification functions
-- `HandlerFunction<TEvent>` - Type for event handler functions
+- `EventHandler<TEvent>` - Type for event handler functions
 - `MiddlewareFunction` - Type for middleware functions
 
 **Key Methods**:
 ```typescript
 class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
-  on(event: string | string[], handler: HandlerFunction): this
+  on(event: string | string[], handler: EventHandler): this
   use(middleware: MiddlewareFunction): this
   group(prefix: string, callback: (router: this) => void): this
   route(prefix: string, router: WebhookRouter): this
-  fanout(event: string, handlers: HandlerFunction[], options?: FanoutOptions): this
+  fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
   dispatch(event: WebhookEvent): Promise<void>
 }
 ```
@@ -84,14 +84,14 @@ class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
 
 **Main Exports**:
 - `StripeWebhookRouter` - Extends `WebhookRouter` with Stripe-specific types
-- `StripeEventMap` - Type map of all 351+ Stripe event types
+- `StripeEventMap` - Type map of all StripeEventMap entries
 - `createStripeVerifier(stripe, secret)` - Factory for Stripe signature verification
 - Re-exports from `@kotodayori/core` for convenience
 
 **CRITICAL: StripeEventMap Maintenance**:
 The `StripeEventMap` type definition is **manually maintained** and maps event type strings to Stripe SDK types.
 
-**Current Coverage** (351+ events across categories):
+**Current Coverage** (StripeEventMap entries across categories):
 - account.* (14 events)
 - application_fee.* (2 events)
 - balance.* (1 event)
@@ -532,7 +532,7 @@ interface EventBridgeAdapterOptions {
 
 3. **Support Flexible Parameters**: Accept both single values and arrays where appropriate
    ```typescript
-   on(event: string | string[], handler: HandlerFunction): this
+   on(event: string | string[], handler: EventHandler): this
    ```
 
 4. **Update Interface**: Add method signatures to `WebhookRouter` class
@@ -547,7 +547,7 @@ class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
   // New method
   public onMultiple(
     events: Array<keyof TEventMap>,
-    handler: HandlerFunction<TEventMap[keyof TEventMap]>
+    handler: EventHandler<TEventMap[keyof TEventMap]>
   ): this {
     for (const event of events) {
       this.on(event as string, handler);
@@ -1130,7 +1130,7 @@ router.on('event', handler);
 
 ### Critical Files (Manual Maintenance Required)
 
-- `packages/stripe/src/index.ts` - **StripeEventMap** (351+ event types)
+- `packages/stripe/src/index.ts` - **StripeEventMap** (StripeEventMap entries)
 - `packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md` - Event map maintenance guide
 - `packages/stripe/scripts/check-events.ts` - Event map validation script
 
@@ -1230,7 +1230,7 @@ router.on('event', handler);
 
 Kotodayori is a production-ready, type-safe webhook routing library with:
 - **8 packages** with clear separation of concerns
-- **351+ Stripe event types** with full type safety
+- **StripeEventMap entries** with full type safety
 - **Zod validation integration** for runtime schema validation
 - **Framework-agnostic core** with adapters for major platforms
 - **Scaffolding tool** for quick project setup via `npx create-kotodayori`

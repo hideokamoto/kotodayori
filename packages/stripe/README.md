@@ -10,7 +10,7 @@ Stripe-specific type definitions, router, and webhook verifier for Kotodayori.
 
 ## Overview
 
-`@kotodayori/stripe` provides first-class support for Stripe webhooks with complete type definitions for all 253+ Stripe event types, a specialized router with type-safe event handling, and a signature verification utility.
+`@kotodayori/stripe` provides first-class support for Stripe webhooks with a manually maintained `StripeEventMap`, a specialized router with type-safe event handling, and a signature verification utility. Run `pnpm run check-events` in this package to compare the map against the installed Stripe SDK.
 
 ## Installation
 
@@ -28,7 +28,7 @@ yarn add @kotodayori/stripe stripe
 
 ## Features
 
-- **Complete Type Coverage**: All 253+ Stripe event types with full TypeScript support
+- **Complete Type Coverage**: `StripeEventMap` keys track Stripe webhook event names with full TypeScript support
 - **Type-Safe Router**: `StripeWebhookRouter` with autocomplete for all Stripe events
 - **Signature Verification**: Built-in `createStripeVerifier()` for webhook security
 - **Event Grouping**: Organize handlers by event prefix (e.g., `payment_intent`, `customer`)
@@ -347,7 +347,7 @@ router.fanout('checkout.session.completed', [
 
 ## Supported Event Types
 
-This package includes type definitions for all 253+ Stripe webhook events, including:
+This package includes type definitions for every entry in `StripeEventMap`, including:
 
 ### Payments
 - `payment_intent.*` (succeeded, payment_failed, canceled, etc.)

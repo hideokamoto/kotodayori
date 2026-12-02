@@ -64,7 +64,7 @@ Usage:
 
 Options:
   -v, --version                  Display version number
-  --fw, --framework <framework>  Framework: hono, express, lambda, eventbridge
+  --fw, --framework <framework>  Framework: hono, express, lambda, eventbridge, workers
   --pm, --package-manager <pm>   Package manager: pnpm, npm, yarn, bun. Runs "<pm> install" and appears in the printed next steps
   --skip-install                 Do not run "<pm> install" after the files are written
   --skill <agents>               Write the kotodayori-webhooks agent skill for: claude-code (alias: claude), cursor, all, none. Comma-separated; unknown names are ignored, and if none remain no skill is written. Use --no-skill to skip.
@@ -97,6 +97,7 @@ agent's project-local skills directory:
 - **Express** (`--fw=express`)
 - **AWS Lambda** (`--fw=lambda`)
 - **AWS EventBridge** (`--fw=eventbridge`)
+- **Cloudflare Workers** (`--fw=workers`)
 
 ## What Gets Created
 

@@ -5,6 +5,8 @@ description: Deploy Kotodayori webhook handlers on Cloudflare Workers with Hono
 
 Cloudflare Workers is an excellent runtime for webhook handlers: requests are processed at the edge, cold starts are near-zero, and the [Hono adapter](/packages/hono) integrates naturally. The key difference from Node.js is that **there is no `process.env`** — secrets and bindings (D1, KV, queues) arrive per-request via `c.env` rather than as global variables.
 
+For a ready-made Worker with `fetchAdapter` and `.dev.vars`, scaffold with `npx create-kotodayori my-app --fw=workers` instead of adapting the Node Hono template.
+
 This guide shows how to keep the router and its handlers at **module scope** (registered once, not rebuilt on every request) while still accessing per-request bindings inside handlers.
 
 ## `wrangler.jsonc` configuration

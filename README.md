@@ -30,7 +30,7 @@ Not using Stripe? The [custom webhooks demo](./examples/custom-webhooks-demo) us
 - **Pluggable Verification**: Bring your own verifier for any webhook provider
 - **Middleware Support**: Add cross-cutting concerns with middleware
 - **Flexible Routing**: Group handlers, mount nested routers, and fanout patterns
-- **Stripe Support**: First-class support for all 253+ Stripe event types
+- **Stripe Support**: First-class support via the maintained `StripeEventMap` in `@kotodayori/stripe`
 
 ![`router.on('...')` event name autocomplete and a typo caught as a compile error](assets/demo-typesafety.gif)
 
@@ -441,7 +441,7 @@ kotodayori/
 
 ### Maintaining Stripe Events
 
-The library includes all 253+ Stripe event types. To verify the event map is up to date:
+The library ships a manually maintained `StripeEventMap`. To verify the map is up to date:
 
 ```bash
 cd packages/stripe

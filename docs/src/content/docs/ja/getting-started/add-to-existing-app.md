@@ -79,7 +79,7 @@ Express の場合は、Verifier が生のボディを受け取れるよう、ア
 
 - **Stripe アダプター** (`@kotodayori/stripe`): `stripe` >= 23.0.0
 - **Hono アダプター** (`@kotodayori/hono`): `hono` >= 4.0.0
-- **Express アダプター** (`@kotodayori/express`): `express` >= 4.0.0
+- **Express アダプター** (`@kotodayori/express`): `express` >= 4.17.0
 - **Zod 連携** (`@kotodayori/zod`): `zod` ^4.0.0
 
 使用するパッケージに対応したピア依存関係をインストールしてください。
