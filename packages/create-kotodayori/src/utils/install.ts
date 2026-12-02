@@ -4,17 +4,6 @@ import { logger } from './logger.js';
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun';
 
-export async function detectPackageManager(): Promise<PackageManager> {
-  // Check if pnpm is available
-  try {
-    await execa('pnpm', ['--version']);
-    return 'pnpm';
-  } catch {
-    // Fall back to npm
-    return 'npm';
-  }
-}
-
 export async function installDependencies(
   projectDir: string,
   packageManager: PackageManager = 'pnpm'

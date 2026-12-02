@@ -21,9 +21,9 @@ export async function generateLambdaProject(options: LambdaGeneratorOptions): Pr
           command: `${packageManager} run build`,
         },
         {
-          label: 'Deploy to AWS Lambda:',
+          label: 'Create template.yaml from the README, then deploy:',
           command: 'sam deploy --guided',
-          note: 'Or use AWS CDK / Serverless Framework',
+          note: 'The project does not include template.yaml. The README sketch uses dist/index.handler.',
         },
       ],
     },

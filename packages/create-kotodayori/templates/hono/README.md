@@ -26,7 +26,7 @@ Then edit `.env` and add your Stripe API keys:
 ### 3. Run the Development Server
 
 ```bash
-{{PACKAGE_MANAGER}} dev
+{{PACKAGE_MANAGER}} run dev
 ```
 
 The server will start on `http://localhost:3000`.
@@ -49,7 +49,7 @@ stripe trigger payment_intent.succeeded
 
 ```
 src/
-├── index.ts              # Hono app (routes); the entry point on Workers/Bun/Deno
+├── index.ts              # Hono app and webhook route, imported by server.ts
 ├── server.ts             # Node.js entry point (@hono/node-server); `npm run dev` runs this
 └── handlers/
     ├── payment.ts        # Payment-related event handlers
@@ -75,39 +75,15 @@ All Stripe event types are fully typed for TypeScript autocomplete and type safe
 ### Build for Production
 
 ```bash
-{{PACKAGE_MANAGER}} build
-```
-
-### Deploy to Cloudflare Workers
-
-1. Install Wrangler:
-
-```bash
-{{PACKAGE_MANAGER}} add -D wrangler
-```
-
-2. Create `wrangler.toml`:
-
-```toml
-name = "{{PROJECT_NAME}}"
-main = "src/index.ts"
-compatibility_date = "2024-01-01"
-
-[vars]
-PORT = "8787"
-```
-
-3. Deploy:
-
-```bash
-{{PACKAGE_MANAGER}} wrangler deploy
+{{PACKAGE_MANAGER}} run build
 ```
 
 ### Deploy to Other Platforms
 
-This Hono application can be deployed to:
+This template runs on Node.js. For Cloudflare Workers, scaffold with `create-kotodayori --fw=workers`.
 
-- **Cloudflare Workers** (recommended)
+This Hono application can also be deployed to:
+
 - **Vercel**
 - **AWS Lambda**
 - **Google Cloud Functions**

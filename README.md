@@ -30,7 +30,7 @@ Not using Stripe? The [custom webhooks demo](./examples/custom-webhooks-demo) us
 - **Pluggable Verification**: Bring your own verifier for any webhook provider
 - **Middleware Support**: Add cross-cutting concerns with middleware
 - **Flexible Routing**: Group handlers, mount nested routers, and fanout patterns
-- **Stripe Support**: First-class support for all 253+ Stripe event types
+- **Stripe Support**: First-class support for all Stripe event types from the installed `stripe` package
 
 ![`router.on('...')` event name autocomplete and a typo caught as a compile error](assets/demo-typesafety.gif)
 
@@ -441,14 +441,7 @@ kotodayori/
 
 ### Maintaining Stripe Events
 
-The library includes all 253+ Stripe event types. To verify the event map is up to date:
-
-```bash
-cd packages/stripe
-pnpm run check-events
-```
-
-See [MAINTAINING_STRIPE_EVENTMAP.md](packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md) for details.
+`StripeEventMap` is `{ [E in Stripe.Event as E['type']]: E }`. It follows the `stripe` package this repo installs. `pnpm typecheck` fails if that union no longer has a literal `type` on each member.
 
 ## Requirements
 

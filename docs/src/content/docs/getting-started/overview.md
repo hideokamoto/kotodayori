@@ -9,7 +9,7 @@ Kotodayori is a Hono-inspired, type-safe webhook routing library for TypeScript.
 
 - **Type-safe webhook routing** — Full TypeScript support with generic event type definitions
 - **Framework-agnostic core** — Core routing logic has zero framework dependencies
-- **First-class Stripe support** — 351+ Stripe event types with full type inference
+- **First-class Stripe support** — Stripe event types from the installed `stripe` package with full type inference
 - **Monorepo structure** — Multiple packages for core, adapters, and tooling
 - **Node.js >= 18** — Modern runtime support
 

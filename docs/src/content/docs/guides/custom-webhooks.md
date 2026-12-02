@@ -15,15 +15,7 @@ This guide builds both for two providers that deliver webhooks in different shap
 Most providers sign the raw request body with HMAC-SHA256. `@kotodayori/core` exports `verifyHmacSha256`, `hmacSha256`, `bytesToHex`, `hexToBytes`, `bytesToBase64`, `base64ToBytes`, and `payloadToText`. Web Crypto's `crypto.subtle.verify` compares signatures in constant time, and the same code runs on Node.js 20+, Cloudflare Workers and other edge runtimes:
 
 ```typescript
-const encoder = new TextEncoder();
-
-async function verifyHmacSha256(secret: string, body: string | Uint8Array, signature: Uint8Array) {
-  const key = await crypto.subtle.importKey(
-    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
-  );
-  const data = typeof body === 'string' ? encoder.encode(body) : new Uint8Array(body);
-  return crypto.subtle.verify('HMAC', key, new Uint8Array(signature), data);
-}
+import { verifyHmacSha256 } from '@kotodayori/core';
 ```
 
 Always verify the raw body (`string` or `Uint8Array`; a Node.js `Buffer` is a `Uint8Array`) exactly as received. Parsing and re-serializing the JSON first changes the bytes and breaks the signature. Never log secrets.
@@ -69,12 +61,7 @@ type CircleCIEventMap = {
 The header can list several versions (`v1=...,v2=...`). CircleCI's docs say to check only the latest version, to prevent downgrade attacks; `v1` is the latest and only version today.
 
 ```typescript
-import type { Verifier } from '@kotodayori/core';
-
-function hexToBytes(hex: string): Uint8Array | null {
-  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) return null;
-  return new Uint8Array(hex.match(/../g)!.map((pair) => parseInt(pair, 16)));
-}
+import { hexToBytes, verifyHmacSha256, type Verifier } from '@kotodayori/core';
 
 function createCircleCIVerifier(secret: string): Verifier {
   return async (payload, headers) => {
@@ -136,7 +123,7 @@ Message events are routed by message type (`message.text`, `message.sticker`, ..
 
 ```typescript
 import { Hono } from 'hono';
-import { WebhookRouter, type Verifier, type WebhookDispatcher, type WebhookEvent } from '@kotodayori/core';
+import { WebhookRouter, payloadToText, base64ToBytes, verifyHmacSha256, type Verifier, type WebhookDispatcher, type WebhookEvent } from '@kotodayori/core';
 import { honoAdapter } from '@kotodayori/hono';
 import type { webhook } from '@line/bot-sdk';
 
@@ -162,18 +149,12 @@ function createLineVerifier(channelSecret: string): Verifier<LineCallbackEvent> 
     const header = headers['x-line-signature'];
     if (!header) throw new Error('Missing x-line-signature header');
 
-    let signature: Uint8Array;
-    try {
-      signature = Uint8Array.from(atob(header), (c) => c.charCodeAt(0));
-    } catch {
-      throw new Error('Invalid signature');
-    }
-    if (!(await verifyHmacSha256(channelSecret, payload, signature))) {
+    const signature = base64ToBytes(header);
+    if (!signature || !(await verifyHmacSha256(channelSecret, payload, signature))) {
       throw new Error('Invalid signature');
     }
 
-    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
-    const body = JSON.parse(text) as webhook.CallbackRequest;
+    const body = JSON.parse(payloadToText(payload)) as webhook.CallbackRequest;
     return { event: { id: crypto.randomUUID(), type: 'line.callback', data: { object: body } } };
   };
 }

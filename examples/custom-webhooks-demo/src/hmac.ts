@@ -1,6 +1,7 @@
 /**
- * HMAC-SHA256 helpers built on Web Crypto, so the same code runs on Node.js (20+),
- * StackBlitz WebContainers, Cloudflare Workers and other edge runtimes.
+ * HMAC-SHA256 helpers built on Web Crypto. `@kotodayori/core` exports the same
+ * functions. This demo keeps a local copy so it can run against the published
+ * package pinned in package-lock.json.
  */
 const encoder = new TextEncoder();
 
@@ -41,7 +42,12 @@ export function hexToBytes(hex: string): Uint8Array | null {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes));
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
 }
 
 /** Returns null for anything that is not valid base64. */

@@ -22,18 +22,18 @@ pnpm add @kotodayori/core
 | `WebhookRouter<TEventMap>` | Base router class with generic event type support |
 | `WebhookEvent` | Base event interface |
 | `Verifier` | Type for signature verification functions |
-| `HandlerFunction<TEvent>` | Type for event handler functions |
-| `MiddlewareFunction` | Type for middleware functions |
+| `EventHandler<TEvent>` | Type for event handler functions |
+| `Middleware` | Type for middleware functions |
 
 ## Key methods
 
 ```typescript
 class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
-  on(event: string | string[], handler: HandlerFunction): this
-  use(middleware: MiddlewareFunction): this
+  on(event: string | string[], handler: EventHandler): this
+  use(middleware: Middleware): this
   group(prefix: string, callback: (router: this) => void): this
   route(prefix: string, router: WebhookRouter): this
-  fanout(event: string, handlers: HandlerFunction[], options?: FanoutOptions): this
+  fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
   dispatch(event: WebhookEvent): Promise<void>
 }
 ```

@@ -18,9 +18,9 @@ export async function generateEventBridgeProject(
           command: `${packageManager} run build`,
         },
         {
-          label: 'Deploy to AWS Lambda:',
+          label: 'Create template.yaml from the README, then deploy:',
           command: 'sam deploy --guided',
-          note: 'Or use AWS CDK / Serverless Framework',
+          note: 'Associate the Stripe partner event source first. The project does not include template.yaml.',
         },
         {
           label: 'Configure Stripe → EventBridge integration:',
