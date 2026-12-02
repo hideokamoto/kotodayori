@@ -20,7 +20,7 @@ pnpm add @kotodayori/zod @kotodayori/core zod
 yarn add @kotodayori/zod @kotodayori/core zod
 ```
 
-**Note**: Both `@kotodayori/core` and `zod` are peer dependencies and must be installed separately. Requires Zod v4.0.0 or higher.
+**Note**: `zod` is the only peer dependency and must be installed separately. Requires Zod v4.0.0 or higher. `@kotodayori/core` is a direct dependency of this package.
 
 ## Features
 
@@ -38,34 +38,31 @@ yarn add @kotodayori/zod @kotodayori/core zod
 
 ```typescript
 import { WebhookRouter } from '@kotodayori/core';
-import { SchemaRegistry, withValidation, createEventSchema } from '@kotodayori/zod';
+import { SchemaRegistry, defineEvent, withValidation, InferEventMap } from '@kotodayori/zod';
 import { z } from 'zod';
 
-// Define schemas for your events
-const issueOpenedSchema = createEventSchema('issue.opened', z.object({
+const issueOpened = defineEvent('issue.opened', z.object({
   id: z.number(),
   title: z.string(),
   body: z.string().optional(),
   labels: z.array(z.string()),
 }));
 
-const issueClosedSchema = createEventSchema('issue.closed', z.object({
+const issueClosed = defineEvent('issue.closed', z.object({
   id: z.number(),
   closedAt: z.string().datetime(),
 }));
 
-// Create a schema registry
-const registry = new SchemaRegistry()
-  .register('issue.opened', issueOpenedSchema)
-  .register('issue.closed', issueClosedSchema);
+const schemas = { issueOpened, issueClosed };
+type EventMap = InferEventMap<typeof schemas>;
 
-// Create router with validation middleware
-const router = new WebhookRouter();
+const registry = new SchemaRegistry<EventMap>().registerAll(schemas);
+
+const router = new WebhookRouter<EventMap>();
 
 router.use(withValidation(registry));
 
 router.on('issue.opened', async (event) => {
-  // event.data.object is validated and typed!
   const issue = event.data.object;
   console.log(`Issue #${issue.id}: ${issue.title}`);
 });
@@ -79,7 +76,7 @@ import { createZodVerifier } from '@kotodayori/zod';
 const verifier = createZodVerifier({
   verifier: createMyCustomVerifier(secret),
   registry,
-  // allowUnknownEvents defaults to true — only registered types are validated strictly
+  // allowUnknownEvents defaults to true. Only registered types are validated strictly.
 });
 
 app.post('/webhook', honoAdapter(router, { verifier }));
@@ -279,7 +276,6 @@ interface ZodVerifierOptions<T> {
 const verifier = createZodVerifier({
   verifier: createStripeVerifier(stripe, secret),
   registry,
-  allowUnknownEvents: false,
 });
 ```
 
@@ -408,7 +404,7 @@ const notificationSchema = createEventSchema('notification', z.object({
 
 ## Error Handling
 
-Adapters treat `WebhookValidationError` and `UnknownEventTypeError` from this package as **client errors** and typically respond with **HTTP 400**. Handler throws and other unexpected failures are treated as **server errors** (**HTTP 500**) unless you customize adapter error handling.
+`createZodVerifier` runs during verification. When it throws, adapters respond with HTTP 400. `withValidation` runs during dispatch. When it throws, adapters respond with HTTP 500.
 
 ### WebhookValidationError
 

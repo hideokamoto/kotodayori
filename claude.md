@@ -9,7 +9,7 @@ This document provides comprehensive context for Claude Code and AI assistants w
 **Key Characteristics**:
 - Type-safe webhook routing with full TypeScript support
 - Framework-agnostic core with adapters for popular platforms
-- First-class Stripe support with StripeEventMap entries
+- First-class Stripe support through the maintained `StripeEventMap`
 - Monorepo structure using pnpm workspaces
 - Node.js >= 18 required
 
@@ -51,13 +51,13 @@ packages/
 - `WebhookEvent` - Base event interface
 - `Verifier` - Type for signature verification functions
 - `EventHandler<TEvent>` - Type for event handler functions
-- `MiddlewareFunction` - Type for middleware functions
+- `Middleware<TEvent, TContext>` - Type for middleware functions
 
 **Key Methods**:
 ```typescript
 class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
   on(event: string | string[], handler: EventHandler): this
-  use(middleware: MiddlewareFunction): this
+  use(middleware: Middleware): this
   group(prefix: string, callback: (router: this) => void): this
   route(prefix: string, router: WebhookRouter): this
   fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
@@ -84,64 +84,64 @@ class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
 
 **Main Exports**:
 - `StripeWebhookRouter` - Extends `WebhookRouter` with Stripe-specific types
-- `StripeEventMap` - Type map of all StripeEventMap entries
+- `StripeEventMap` - Manually maintained type map of Stripe webhook events. Compare it with the installed SDK by running `pnpm run check-events`.
 - `createStripeVerifier(stripe, secret)` - Factory for Stripe signature verification
 - Re-exports from `@kotodayori/core` for convenience
 
 **CRITICAL: StripeEventMap Maintenance**:
 The `StripeEventMap` type definition is **manually maintained** and maps event type strings to Stripe SDK types.
 
-**Current Coverage** (StripeEventMap entries across categories):
-- account.* (14 events)
-- application_fee.* (2 events)
-- balance.* (1 event)
-- billing.* (3 events)
-- billing_portal.* (3 events)
-- capability.* (2 events)
-- cash_balance.* (1 event)
-- charge.* (13 events)
-- checkout.session.* (3 events)
-- climate.* (4 events)
-- coupon.* (3 events)
-- credit_note.* (3 events)
-- customer.* (7 events)
-- customer_cash_balance_transaction.* (1 event)
-- dispute.* (5 events)
-- entitlements.* (2 events)
-- event.* (1 event)
-- file.* (1 event)
-- financial_connections.* (4 events)
-- identity.* (1 event)
-- invoice.* (19 events)
-- invoiceitem.* (3 events)
-- issuing.* (19 events)
-- mandate.* (1 event)
-- payment_intent.* (9 events)
-- payment_link.* (2 events)
-- payment_method.* (5 events)
-- payout.* (7 events)
-- person.* (3 events)
-- plan.* (3 events)
-- price.* (3 events)
-- product.* (3 events)
-- promotion_code.* (2 events)
-- quote.* (4 events)
-- radar.* (1 event)
-- refund.* (3 events)
-- reporting.* (2 events)
-- review.* (2 events)
-- setup_intent.* (4 events)
-- sigma.* (1 event)
-- source.* (8 events)
-- subscription.* (4 events)
-- subscription_schedule.* (6 events)
-- tax.* (3 events)
-- tax_rate.* (3 events)
-- terminal.* (1 event)
-- test_helpers.* (1 event)
-- topup.* (4 events)
-- transfer.* (4 events)
-- treasury.* (15 events)
+**Current Coverage** (categories in `StripeEventMap`):
+- account.*
+- application_fee.*
+- balance.*
+- billing.*
+- billing_portal.*
+- capability.*
+- cash_balance.*
+- charge.*
+- checkout.session.*
+- climate.*
+- coupon.*
+- credit_note.*
+- customer.*
+- customer_cash_balance_transaction.*
+- dispute.*
+- entitlements.*
+- event.*
+- file.*
+- financial_connections.*
+- identity.*
+- invoice.*
+- invoiceitem.*
+- issuing.*
+- mandate.*
+- payment_intent.*
+- payment_link.*
+- payment_method.*
+- payout.*
+- person.*
+- plan.*
+- price.*
+- product.*
+- promotion_code.*
+- quote.*
+- radar.*
+- refund.*
+- reporting.*
+- review.*
+- setup_intent.*
+- sigma.*
+- source.*
+- subscription.*
+- subscription_schedule.*
+- tax.*
+- tax_rate.*
+- terminal.*
+- test_helpers.*
+- topup.*
+- transfer.*
+- treasury.*
 
 **Maintenance Process**:
 1. Update Stripe peer dependency in `packages/stripe/package.json`
@@ -296,7 +296,7 @@ function honoAdapter<TEventMap extends Record<string, WebhookEvent>>(
 
 interface HonoAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -327,7 +327,7 @@ function expressAdapter<TEventMap extends Record<string, WebhookEvent>>(
 
 interface ExpressAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -349,11 +349,11 @@ interface ExpressAdapterOptions {
 function lambdaAdapter<TEventMap extends Record<string, WebhookEvent>>(
   router: WebhookRouter<TEventMap>,
   options: LambdaAdapterOptions
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 
 interface LambdaAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -377,7 +377,7 @@ function eventBridgeAdapter<TEventMap extends Record<string, WebhookEvent>>(
 ): Handler<EventBridgeEvent<string, any>, void>
 
 interface EventBridgeAdapterOptions {
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -520,7 +520,7 @@ interface EventBridgeAdapterOptions {
    pnpm test
    ```
 
-6. **Update Documentation**: Update event count in this file and README.md
+6. **Update Documentation**: Point readers at `StripeEventMap` and `pnpm run check-events`. Do not publish a hardcoded event count.
 
 ### Adding Features to Core Router
 
@@ -1130,7 +1130,7 @@ router.on('event', handler);
 
 ### Critical Files (Manual Maintenance Required)
 
-- `packages/stripe/src/index.ts` - **StripeEventMap** (StripeEventMap entries)
+- `packages/stripe/src/index.ts` - **StripeEventMap**
 - `packages/stripe/MAINTAINING_STRIPE_EVENTMAP.md` - Event map maintenance guide
 - `packages/stripe/scripts/check-events.ts` - Event map validation script
 
@@ -1230,7 +1230,7 @@ router.on('event', handler);
 
 Kotodayori is a production-ready, type-safe webhook routing library with:
 - **8 packages** with clear separation of concerns
-- **StripeEventMap entries** with full type safety
+- **`StripeEventMap`** with full type safety
 - **Zod validation integration** for runtime schema validation
 - **Framework-agnostic core** with adapters for major platforms
 - **Scaffolding tool** for quick project setup via `npx create-kotodayori`

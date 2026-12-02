@@ -18,7 +18,6 @@ pnpm add @kotodayori/lambda
 ## Usage
 
 ```typescript
-import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import Stripe from 'stripe';
 import { StripeWebhookRouter, createStripeVerifier } from '@kotodayori/stripe';
 import { lambdaAdapter } from '@kotodayori/lambda';
@@ -32,8 +31,8 @@ router.on('invoice.paid', async (event) => {
 
 export const handler = lambdaAdapter(router, {
   verifier: createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!),
-  onError: async (error) => console.error(error),
-}) as (event: APIGatewayProxyEvent) => Promise<APIGatewayProxyResult>;
+  onError: async (error, event) => console.error(error, event.type),
+});
 ```
 
 ## API
@@ -43,9 +42,21 @@ function lambdaAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: {
     verifier: Verifier;
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    logger?: Logger;
+    createContext?: (
+      event: APIGatewayProxyEvent | APIGatewayProxyEventV2,
+      context: Context
+    ) => TContext | Promise<TContext>;
   }
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 ```
+
+- **verifier**. Required.
+- **onError**. Optional. Called with the error and the verified event when a handler throws.
+- **logger**. Optional. Receives adapter diagnostics such as verification failures. Defaults to `consoleLogger`.
+- **createContext**. Optional. Builds the context passed to handlers. Required when the router's context type is not satisfied by `LambdaInvocation`. Defaults to `(event, context) => ({ event, context })`.
+
+The handler accepts API Gateway payload format 1.0 and payload format 2.0. Both return `APIGatewayProxyResult`.
 
 The adapter reads the raw body from `event.body` (handling base64-encoded payloads from API Gateway), passes headers from `event.headers`, and returns an `APIGatewayProxyResult` with status 200 (success), 400 (verification failure), or 500 (handler error).

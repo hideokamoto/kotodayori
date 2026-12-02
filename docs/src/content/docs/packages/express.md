@@ -19,7 +19,7 @@ pnpm add @kotodayori/express express
 
 ## Usage
 
-You **must** use `express.raw({ type: 'application/json' })` so the route receives the raw body. Do not use `express.json()` for the webhook route.
+Signature verification needs the raw request body. Use `expressWebhook`, or register `express.raw({ type: 'application/json' })` before `expressAdapter`. Do not use `express.json()` on the webhook route.
 
 ```typescript
 import express from 'express';
@@ -41,7 +41,7 @@ app.post(
   express.raw({ type: 'application/json' }),
   expressAdapter(router, {
     verifier: createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!),
-    onError: async (error) => console.error(error),
+    onError: async (error, event) => console.error(error, event.type),
   })
 );
 
@@ -55,9 +55,24 @@ function expressAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: {
     verifier: Verifier;
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    logger?: Logger;
+    createContext?: (req: Request, res: Response) => TContext | Promise<TContext>;
   }
 ): express.RequestHandler
 ```
 
-If the body is already parsed (e.g. by `express.json()`), the adapter responds with **400 Bad Request** and does not call the verifier. Always put `express.raw({ type: 'application/json' })` before the adapter on the webhook route.
+`expressWebhook` returns `express.raw({ type: 'application/json' })` and `expressAdapter`.
+
+```typescript
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+```
+
+- **verifier**. Required.
+- **onError**. Optional. Called with the error and the verified event when a handler throws.
+- **logger**. Optional. Receives adapter diagnostics such as verification failures. Defaults to `consoleLogger`.
+- **createContext**. Optional. Builds the context passed to handlers. Required when the router's context type is not satisfied by the Express `Request`. Defaults to `(req) => req`.
+
+`expressWebhook` requires Express 4.17.0 or later, the release that added `express.raw`.
+
+If the body is already parsed (for example by `express.json()`), the adapter responds with **400 Bad Request** and does not call the verifier.

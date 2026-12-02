@@ -123,7 +123,7 @@ router.on(['order.created', 'order.updated'], async (event) => {
 
 #### `use(middleware)`
 
-イベントハンドラーの前に実行されるミドルウェアを登録します。`next()` を呼ばずに return すると、その配送は受信済みになります。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
+イベントハンドラーの前に実行されるミドルウェアを登録します。
 
 ```typescript
 router.use(async (event, next) => {
@@ -134,7 +134,9 @@ router.use(async (event, next) => {
 
 ### 未登録のイベント
 
-ハンドラーが未登録のイベント型が `dispatch()` されると、ミドルウェアチェーンを実行し、`No handlers registered` をログに出して、値なく resolve します。`handleWebhook()` は 200 を返します。`onUnhandled` を渡すと、メトリクスやデッドレターキューなど、通常のハンドラーと同じミドルウェア・エラー経路で処理できます。
+ハンドラーが未登録のイベント型が `dispatch()` されると、ミドルウェアチェーンを実行し、`No handlers registered` をログに出して、値なく resolve します。`handleWebhook()` は 200 を返します。`onUnhandled` を渡すと、メトリクス、デッドレターキュー、対象を絞ったアラートなど、通常のハンドラーと同じミドルウェアとエラー経路で処理できます。
+
+`next()` を呼ばずに return したミドルウェアは、その配送を受信済みにします。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
 
 ```typescript
 const router = new WebhookRouter<MyEventMap>({

@@ -7,7 +7,7 @@ description: フレームワーク非依存の Webhook ルーティングエン�
 [![npm downloads](https://img.shields.io/npm/dm/%40kotodayori%2Fcore.svg)](https://www.npmjs.com/package/@kotodayori/core)
 [![license](https://img.shields.io/npm/l/%40kotodayori%2Fcore.svg)](https://www.npmjs.com/package/@kotodayori/core)
 
-コアパッケージは、フレームワーク依存ゼロの Webhook ルーティングエンジンを提供します。すべてのアダプター（Hono・Express・Lambda・EventBridge）はこのパッケージの上に構築されています。
+コアパッケージは、フレームワーク依存ゼロの Webhook ルーティングエンジンを提供します。すべてのアダプター（Hono・Fetch・Express・Lambda・EventBridge）はこのパッケージの上に構築されています。
 
 ## インストール
 
@@ -23,18 +23,18 @@ pnpm add @kotodayori/core
 | `WebhookEvent` | ベースイベントインターフェース |
 | `Verifier` | 署名検証関数の型 |
 | `EventHandler<TEvent, TContext>` | イベントハンドラー関数の型 |
-| `MiddlewareFunction` | ミドルウェア関数の型 |
+| `Middleware<TEvent, TContext>` | ミドルウェア関数の型 |
 
 ## 主なメソッド
 
 ```typescript
-class WebhookRouter<TEventMap extends Record<string, WebhookEvent>> {
+class WebhookRouter<TEventMap extends Record<string, WebhookEvent>, TContext = unknown> {
   on(event: string | string[], handler: EventHandler): this
-  use(middleware: MiddlewareFunction): this
-  group(prefix: string, callback: (router: this) => void): this
+  use(middleware: Middleware): this
+  group(prefix: string, callback: (router: PrefixedRouter) => void): this
   route(prefix: string, router: WebhookRouter): this
   fanout(event: string, handlers: EventHandler[], options?: FanoutOptions): this
-  dispatch(event: WebhookEvent): Promise<void>
+  dispatch(event: WebhookEvent, context?: TContext): Promise<void>
 }
 ```
 
@@ -82,7 +82,7 @@ router.use(async (event, next) => {
 
 詳細なパターンは[ミドルウェア](/ja/guides/middleware/)を参照してください。
 
-## カスタム Verifier の `Uint8Array` 対応（次のメジャーリリースでの破壊的変更）
+## カスタム Verifier の `Uint8Array` 対応（core 2.0.0 で導入）
 
 `Verifier` の `payload` 型は `string | Buffer` から `string | Uint8Array` に変わりました。公開型が `@types/node` に依存しなくなり、Cloudflare Workers や Deno でも型が解決できます。Node.js の `Buffer` は `Uint8Array` のサブクラスなので、Express や Lambda の実行時の動作は変わりません。自作の Verifier では次の 2 点を確認してください。
 

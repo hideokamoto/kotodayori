@@ -29,7 +29,7 @@ router.on('my.event', async (event) => {
 });
 
 export const handler = eventBridgeAdapter(router, {
-  onError: async (error) => console.error(error),
+  onError: async (error, event) => console.error(error, event.type),
 });
 ```
 
@@ -38,10 +38,17 @@ export const handler = eventBridgeAdapter(router, {
 ```typescript
 function eventBridgeAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
-  options: {
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  options?: {
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    createContext?: (
+      event: EventBridgeEvent<string, unknown>,
+      context: Context
+    ) => TContext | Promise<TContext>;
   }
 ): Handler<EventBridgeEvent<string, unknown>, void>
 ```
+
+- **onError**. 任意。ハンドラーが例外を投げたとき、エラーと検証済みイベントを受け取ります。
+- **createContext**. 任意。ハンドラーに渡すコンテキストを組み立てます。ルーターのコンテキスト型を `EventBridgeInvocation` が満たさないときは必須です。既定は `(event, context) => ({ event, context })` です。
 
 アダプターは `event.detail` に Webhook ペイロードが含まれていることを期待します。`verifier` オプションはありません。EventBridge はお客様のアカウント内でイベントの信頼性を保証します。

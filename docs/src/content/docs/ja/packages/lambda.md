@@ -18,7 +18,6 @@ pnpm add @kotodayori/lambda
 ## 使い方
 
 ```typescript
-import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import Stripe from 'stripe';
 import { StripeWebhookRouter, createStripeVerifier } from '@kotodayori/stripe';
 import { lambdaAdapter } from '@kotodayori/lambda';
@@ -32,8 +31,8 @@ router.on('invoice.paid', async (event) => {
 
 export const handler = lambdaAdapter(router, {
   verifier: createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!),
-  onError: async (error) => console.error(error),
-}) as (event: APIGatewayProxyEvent) => Promise<APIGatewayProxyResult>;
+  onError: async (error, event) => console.error(error, event.type),
+});
 ```
 
 ## API
@@ -43,9 +42,21 @@ function lambdaAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: {
     verifier: Verifier;
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    logger?: Logger;
+    createContext?: (
+      event: APIGatewayProxyEvent | APIGatewayProxyEventV2,
+      context: Context
+    ) => TContext | Promise<TContext>;
   }
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 ```
+
+- **verifier**. 必須。
+- **onError**. 任意。ハンドラーが例外を投げたとき、エラーと検証済みイベントを受け取ります。
+- **logger**. 任意。署名検証の失敗など、アダプターの診断を受け取ります。既定は `consoleLogger` です。
+- **createContext**. 任意。ハンドラーに渡すコンテキストを組み立てます。ルーターのコンテキスト型を `LambdaInvocation` が満たさないときは必須です。既定は `(event, context) => ({ event, context })` です。
+
+ハンドラーは API Gateway ペイロード形式 1.0 と 2.0 を受け付けます。どちらも `APIGatewayProxyResult` を返します。
 
 アダプターは `event.body` から生のリクエストボディを読み取り（API Gateway からの base64 エンコードペイロードも処理）、`event.headers` からヘッダーを取得し、`APIGatewayProxyResult` を返します（成功: 200・検証失敗: 400・ハンドラーエラー: 500）。
