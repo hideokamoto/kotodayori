@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/stripe",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Stripe-specific type definitions and utilities",
   "type": "module",
   "main": "./dist/index.cjs",

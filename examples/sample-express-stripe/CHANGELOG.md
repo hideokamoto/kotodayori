@@ -1,5 +1,13 @@
 # sample-express-stripe
 
+## 0.1.12
+
+### Patch Changes
+
+- Updated dependencies [647f79f]
+  - @kotodayori/express@2.1.1
+  - @kotodayori/stripe@2.2.0
+
 ## 0.1.11
 
 ### Patch Changes
