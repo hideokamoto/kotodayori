@@ -5,22 +5,16 @@ import {
   headersFromIncomingHeaders,
   type ContextFactory,
   type ContextFactoryOption,
-  type Logger,
   type WebhookDispatcher,
   type WebhookEvent,
-  type Verifier,
+  type WebhookHandlerOptions,
 } from '@kotodayori/core';
 
 /**
  * Options for the Express adapter
  */
-export interface ExpressAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = Request> {
-  /** Webhook verifier function for signature validation and event parsing */
-  verifier: Verifier<T>;
-  /** Custom error handler */
-  onError?: (error: Error, event: T) => Promise<void> | void;
-  /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
-  logger?: Logger;
+export interface ExpressAdapterOptions<T extends WebhookEvent = WebhookEvent, TContext = Request>
+  extends WebhookHandlerOptions<T> {
   /**
    * Builds the per-request context passed to handlers as their second argument.
    * Defaults to passing the Express `req` itself. Required when the router's context
