@@ -11,9 +11,12 @@ import {
 /**
  * Options for the EventBridge adapter
  */
-export interface EventBridgeAdapterOptions<TContext = EventBridgeInvocation> {
+export interface EventBridgeAdapterOptions<
+  TEvent extends WebhookEvent = WebhookEvent,
+  TContext = EventBridgeInvocation,
+> {
   /** Custom error handler */
-  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+  onError?: (error: Error, event: TEvent) => Promise<void> | void;
   /**
    * Builds the per-invocation context passed to handlers as their second argument.
    * Defaults to `{ event, context }` (an {@link EventBridgeInvocation}). Required when
@@ -36,10 +39,12 @@ export interface EventBridgeInvocation {
  * `EventBridgeInvocation` already satisfies `TContext`, and otherwise required
  * with `createContext`.
  */
-export type EventBridgeAdapterOptionsArgs<TContext> = [EventBridgeInvocation] extends [TContext]
-  ? [options?: EventBridgeAdapterOptions<TContext>]
+export type EventBridgeAdapterOptionsArgs<TEvent extends WebhookEvent, TContext> = [
+  EventBridgeInvocation,
+] extends [TContext]
+  ? [options?: EventBridgeAdapterOptions<TEvent, TContext>]
   : [
-      options: Omit<EventBridgeAdapterOptions<TContext>, 'createContext'> &
+      options: Omit<EventBridgeAdapterOptions<TEvent, TContext>, 'createContext'> &
         ContextFactoryOption<
           EventBridgeInvocation,
           TContext,
@@ -57,11 +62,11 @@ export type EventBridgeAdapterOptionsArgs<TContext> = [EventBridgeInvocation] ex
  * @param options - Adapter options
  * @returns Lambda handler function
  */
-export function eventBridgeAdapter<TContext = unknown>(
-  router: WebhookDispatcher<WebhookEvent, TContext>,
-  ...[options = {}]: EventBridgeAdapterOptionsArgs<NoInfer<TContext>>
+export function eventBridgeAdapter<TEvent extends WebhookEvent = WebhookEvent, TContext = unknown>(
+  router: WebhookDispatcher<TEvent, TContext>,
+  ...[options = {}]: EventBridgeAdapterOptionsArgs<TEvent, NoInfer<TContext>>
 ): (event: EventBridgeEvent<string, unknown>, context: Context) => Promise<void> {
-  const { onError, createContext } = options as EventBridgeAdapterOptions<TContext>;
+  const { onError, createContext } = options as EventBridgeAdapterOptions<TEvent, TContext>;
 
   return async (
     eventBridgeEvent: EventBridgeEvent<string, unknown>,
@@ -88,7 +93,7 @@ export function eventBridgeAdapter<TContext = unknown>(
       throw new Error('Invalid event detail: missing or invalid "data" field');
     }
 
-    const webhookEvent = detail as WebhookEvent;
+    const webhookEvent = detail as TEvent;
 
     try {
       const invocation: EventBridgeInvocation = { event: eventBridgeEvent, context: lambdaContext };
@@ -98,7 +103,7 @@ export function eventBridgeAdapter<TContext = unknown>(
         contextProvider(createContext, [eventBridgeEvent, lambdaContext], invocation)
       );
     } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const error = err instanceof Error ? err : new Error(String(err), { cause: err });
 
       if (onError) {
         await onError(error, webhookEvent);
