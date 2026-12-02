@@ -10,7 +10,7 @@ Stripe-specific type definitions, router, and webhook verifier for Kotodayori.
 
 ## Overview
 
-`@kotodayori/stripe` provides first-class support for Stripe webhooks with a manually maintained `StripeEventMap`, a specialized router with type-safe event handling, and a signature verification utility. Run `pnpm run check-events` in this package to compare the map against the installed Stripe SDK.
+`@kotodayori/stripe` provides first-class support for Stripe webhooks with complete type definitions for all Stripe event types from the installed `stripe` package, a specialized router with type-safe event handling, and a signature verification utility.
 
 ## Installation
 
@@ -28,7 +28,7 @@ yarn add @kotodayori/stripe stripe
 
 ## Features
 
-- **Complete Type Coverage**: `StripeEventMap` keys track Stripe webhook event names with full TypeScript support
+- **Complete Type Coverage**: All Stripe event types from the installed `stripe` package with full TypeScript support
 - **Type-Safe Router**: `StripeWebhookRouter` with autocomplete for all Stripe events
 - **Signature Verification**: Built-in `createStripeVerifier()` for webhook security
 - **Event Grouping**: Organize handlers by event prefix (e.g., `payment_intent`, `customer`)
@@ -347,7 +347,7 @@ router.fanout('checkout.session.completed', [
 
 ## Supported Event Types
 
-This package includes type definitions for every entry in `StripeEventMap`, including:
+This package includes type definitions for all Stripe webhook events from the installed `stripe` package, including:
 
 ### Payments
 - `payment_intent.*` (succeeded, payment_failed, canceled, etc.)
@@ -520,14 +520,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## Maintaining Event Types
 
-The event map in `StripeEventMap` is maintained by hand. The `check-events` script compares event names in that map with the Stripe SDK. To verify they're up to date:
-
-```bash
-cd packages/stripe
-pnpm run check-events
-```
-
-See [MAINTAINING_STRIPE_EVENTMAP.md](./MAINTAINING_STRIPE_EVENTMAP.md) for details.
+`StripeEventMap` is derived from `Stripe.Event`. Installing a newer `stripe` package updates the map at compile time. Run `pnpm typecheck` in this package after a bump.
 
 ## Requirements
 

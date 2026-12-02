@@ -82,7 +82,7 @@ create-kotodayori [project-name] [options]
 
 4. **Install, after approval:** `cd my-webhook-handler && pnpm install` (use the chosen package manager).
 
-5. **Run the project.** Hono and Express use `<pm> run dev` (`tsx watch --env-file-if-exists=.env`). Workers uses `wrangler dev` (loads `.dev.vars`). Lambda and EventBridge use `tsup` via `<pm> run build`; Workers uses `wrangler deploy` instead of a `build` script.
+5. **Run the project.** Hono and Express `dev` scripts load `.env` (`tsx watch --env-file=.env`). Workers `dev` is `wrangler dev` and reads `.dev.vars`. Lambda and EventBridge have `build` (`tsup`) and no `dev`. Workers has no `build`. Run scripts with `<pm> run <script>`.
 
 6. **Test with the Stripe CLI** (Hono/Express/Workers, after approval). The webhook route is `POST /webhook`; Hono/Express listen on `PORT` (default `3000`), the Workers template listens on wrangler dev's default `8787`:
 

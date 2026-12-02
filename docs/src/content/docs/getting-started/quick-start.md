@@ -50,23 +50,17 @@ The Hono template includes:
 
 ## Run the project
 
-After scaffolding finishes, start the dev server. The steps depend on the template:
-
-**Hono and Express** (Node, default scaffold):
+Hono and Express load `.env` from the dev script. Copy the example file, fill in the Stripe keys, then start the server:
 
 ```bash
 cd my-webhook-handler
-cp .env.example .env   # fill in your STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET
-pnpm dev   # loads .env via --env-file-if-exists
+cp .env.example .env
+pnpm run dev
 ```
 
-**Cloudflare Workers** (`--fw=workers`):
+Lambda and EventBridge have no `dev` script. Build with `pnpm run build`. The README in each project has a SAM sketch. The project does not include `template.yaml`.
 
-```bash
-cd my-webhook-handler
-cp .dev.vars.example .dev.vars   # fill in STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET
-pnpm dev   # runs wrangler dev, which loads .dev.vars
-```
+Workers uses `.dev.vars` and `pnpm run dev` (`wrangler dev`, port 8787). It does not read `.env.example`.
 
 Then customize the handlers and add more events as needed.
 

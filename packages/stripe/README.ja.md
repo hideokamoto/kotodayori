@@ -6,7 +6,7 @@ Kotodayori 向けの、Stripe 固有の型定義、ルーター、Webhook 検証
 
 ## 概要
 
-`@kotodayori/stripe` は、手で保守する `StripeEventMap`、型安全なイベント処理を備えた専用ルーター、署名検証ユーティリティによって、Stripe Webhook を第一級でサポートします。このパッケージで `pnpm run check-events` を実行すると、マップをインストール済みの Stripe SDK と比較できます。
+`@kotodayori/stripe` は、インストールした `stripe` の Stripe イベント型に対する完全な型定義、型安全なイベント処理を備えた専用ルーター、署名検証ユーティリティを提供し、Stripe Webhook を第一級でサポートします。
 
 ## インストール
 
@@ -24,7 +24,7 @@ yarn add @kotodayori/stripe stripe
 
 ## 特徴
 
-- **完全な型カバレッジ**: `StripeEventMap` のキーが Stripe Webhook のイベント名を追跡し、TypeScript で型が付きます
+- **完全な型カバレッジ**: インストールした `stripe` の Stripe イベント型を、完全な TypeScript サポート付きで提供します
 - **型安全なルーター**: すべての Stripe イベントを補完できる `StripeWebhookRouter`
 - **署名検証**: Webhook のセキュリティのための組み込み `createStripeVerifier()`
 - **イベントのグループ化**: イベントのプレフィックス（例: `payment_intent`、`customer`）ごとにハンドラーを整理できます
@@ -342,7 +342,7 @@ router.fanout('checkout.session.completed', [
 
 ## サポートされるイベント型
 
-このパッケージには、`StripeEventMap` の各エントリに対する型定義が含まれます。代表的なものは次のとおりです。
+このパッケージには、インストールした `stripe` の Stripe Webhook イベントの型定義が含まれます。代表的なものは次のとおりです。
 
 ### 決済 (Payments)
 - `payment_intent.*`（succeeded、payment_failed、canceled など）
@@ -515,14 +515,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## イベント型のメンテナンス
 
-`StripeEventMap` は手で保守しています。`check-events` は、そのマップのイベント名を Stripe SDK と比較します。確認するには次を実行します。
-
-```bash
-cd packages/stripe
-pnpm run check-events
-```
-
-詳細は [MAINTAINING_STRIPE_EVENTMAP.md](./MAINTAINING_STRIPE_EVENTMAP.md) を参照してください。
+`StripeEventMap` は `Stripe.Event` から導出します。新しい `stripe` を入れると、コンパイル時にマップが追従します。更新後は `pnpm typecheck` を実行してください。
 
 ## 動作要件
 

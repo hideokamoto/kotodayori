@@ -194,7 +194,7 @@ describe('eventBridgeAdapter', () => {
 
       await expect(lambdaHandler(event, mockContext)).rejects.toThrow('string error');
       expect(onError).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'string error' }),
+        expect.objectContaining({ message: 'string error', cause: 'string error' }),
         webhookEvent
       );
     });

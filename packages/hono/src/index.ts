@@ -4,10 +4,9 @@ import {
   contextProvider,
   handleWebhook,
   headersFromHeadersObject,
-  type Logger,
   type WebhookDispatcher,
   type WebhookEvent,
-  type Verifier,
+  type WebhookHandlerOptions,
 } from '@kotodayori/core';
 
 /**
@@ -17,13 +16,7 @@ export interface HonoAdapterOptions<
   T extends WebhookEvent = WebhookEvent,
   TContext = Context,
   THonoContext extends Context = Context,
-> {
-  /** Webhook verifier function for signature validation and event parsing */
-  verifier: Verifier<T>;
-  /** Custom error handler */
-  onError?: (error: Error, event: T) => Promise<void> | void;
-  /** Logger for adapter diagnostics such as verification failures. Defaults to `consoleLogger`. */
-  logger?: Logger;
+> extends WebhookHandlerOptions<T> {
   /**
    * Builds the per-request context passed to handlers as their second argument.
    * Defaults to passing Hono's `c` itself, so handlers can read `c.env` bindings

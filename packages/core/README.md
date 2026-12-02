@@ -66,12 +66,7 @@ await router.dispatch({
 ### With a Custom Verifier
 
 ```typescript
-import {
-  type Verifier,
-  hexToBytes,
-  payloadToText,
-  verifyHmacSha256,
-} from '@kotodayori/core';
+import { hexToBytes, payloadToText, verifyHmacSha256, type Verifier } from '@kotodayori/core';
 
 // Verifier for CircleCI outbound webhooks: `circleci-signature: v1=<hex HMAC-SHA256 of the raw body>`
 function createCircleCIVerifier(secret: string): Verifier {
@@ -85,7 +80,6 @@ function createCircleCIVerifier(secret: string): Verifier {
     if (!signature) {
       throw new Error('Missing or malformed circleci-signature header');
     }
-
     if (!(await verifyHmacSha256(secret, payload, signature))) {
       throw new Error('Invalid signature');
     }

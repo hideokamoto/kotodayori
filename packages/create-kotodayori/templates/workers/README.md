@@ -76,8 +76,8 @@ All Stripe event types are fully typed for TypeScript autocomplete and type safe
 ### 1. Set production secrets
 
 ```bash
-{{PACKAGE_MANAGER}} wrangler secret put STRIPE_API_KEY
-{{PACKAGE_MANAGER}} wrangler secret put STRIPE_WEBHOOK_SECRET
+{{PACKAGE_MANAGER}} run wrangler secret put STRIPE_API_KEY
+{{PACKAGE_MANAGER}} run wrangler secret put STRIPE_WEBHOOK_SECRET
 ```
 
 ### 2. Deploy

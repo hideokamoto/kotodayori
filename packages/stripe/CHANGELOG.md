@@ -1,5 +1,16 @@
 # @kotodayori/stripe
 
+## 2.2.0
+
+### Minor Changes
+
+- 647f79f: Derive `StripeEventMap` from `Stripe.Event`, pass a missing Stripe signature through to the SDK, and keep Zod sibling fields on the event. HTTP adapters share `WebhookHandlerOptions`. Hono and Express scaffolds load `.env`.
+
+### Patch Changes
+
+- Updated dependencies [647f79f]
+  - @kotodayori/core@2.1.1
+
 ## 2.1.0
 
 ### Minor Changes

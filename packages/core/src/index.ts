@@ -794,7 +794,7 @@ export type WebhookHandlerResult =
  * - Empty or whitespace-only body → 400 `Request body cannot be empty`
  * - Body that is not a string or Uint8Array → 400 `Request body must be a string or Uint8Array`
  * - Header names that differ only by case and carry different values → 400 `Conflicting header values`
- * - Verifier throws/rejects, or `event.type` is not a string → 400 `Verification failed`
+ * - Verifier throws/rejects, or `event.type` is not a string → log, then 400 `Verification failed`
  * - Dispatch (or `getContext`) throws/rejects → `onError` is called (failures from `onError`
  *   are logged), then 500
  * - Otherwise → 200 `{ received: true }`
@@ -820,8 +820,7 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
     return { status: 400, body: { error: 'Request body must be a string or Uint8Array' } };
   }
 
-  // TextDecoder instead of Buffer#toString so this also runs where Buffer is absent (e.g. Workers)
-  const bodyString = typeof rawBody === 'string' ? rawBody : new TextDecoder().decode(rawBody);
+  const bodyString = payloadToText(rawBody);
   if (!bodyString.trim()) {
     return { status: 400, body: { error: 'Request body cannot be empty' } };
   }
@@ -836,7 +835,7 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
     const result = await verifier(rawBody, lowercaseWebhookHeaders(headers));
     if (typeof result?.event?.type !== 'string') {
       try {
-        logger.error('Webhook verification failed: verifier returned an event without a string type', result);
+        logger.error('Webhook verification failed: event.type is not a string');
       } catch {
         // Logger failures must not prevent the 400 response.
       }

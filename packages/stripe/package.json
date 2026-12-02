@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/stripe",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Stripe-specific type definitions and utilities",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -24,8 +24,7 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "check-events": "tsx scripts/check-events.ts"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@kotodayori/core": "workspace:^"

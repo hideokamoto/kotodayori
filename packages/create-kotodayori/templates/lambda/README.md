@@ -26,7 +26,7 @@ Then edit `.env` and add your Stripe API keys:
 ### 3. Build the Handler
 
 ```bash
-{{PACKAGE_MANAGER}} build
+{{PACKAGE_MANAGER}} run build
 ```
 
 The compiled handler will be in `dist/index.js`.
@@ -56,7 +56,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: dist/index.handler
-      Runtime: nodejs20.x
+      Runtime: nodejs22.x
       Environment:
         Variables:
           STRIPE_API_KEY: !Ref StripeApiKey

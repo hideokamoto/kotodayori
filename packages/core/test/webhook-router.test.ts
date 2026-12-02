@@ -716,6 +716,48 @@ describe('WebhookRouter', () => {
       expect(errors).toHaveLength(1);
       expect(errors[0]?.cause).toBe(thrown);
     });
+
+    it('logs a best-effort handler failure on the router logger when onError is omitted', async () => {
+      const logger: Logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const router = new WebhookRouter({ logger });
+      const handler1 = vi.fn().mockRejectedValue(new Error('Handler error'));
+      const handler2 = vi.fn().mockResolvedValue(undefined);
+
+      router.fanout('payment_intent.succeeded', [handler1, handler2], { strategy: 'best-effort' });
+
+      await router.dispatch({
+        id: 'evt_logged',
+        type: 'payment_intent.succeeded',
+        data: { object: { id: 'pi_logged' } },
+      });
+
+      expect(handler2).toHaveBeenCalledOnce();
+      expect(logger.error).toHaveBeenCalledWith('Fanout handler failed:', expect.objectContaining({ message: 'Handler error' }));
+    });
+
+    it('keeps running best-effort handlers when the router logger throws', async () => {
+      const logger: Logger = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(() => {
+          throw new Error('logger down');
+        }),
+      };
+      const router = new WebhookRouter({ logger });
+      const handler2 = vi.fn().mockResolvedValue(undefined);
+
+      router.fanout('payment_intent.succeeded', [vi.fn().mockRejectedValue(new Error('Handler error')), handler2], {
+        strategy: 'best-effort',
+      });
+
+      await expect(router.dispatch({
+        id: 'evt_logger_throws',
+        type: 'payment_intent.succeeded',
+        data: { object: { id: 'pi_logger_throws' } },
+      })).resolves.toBeUndefined();
+      expect(handler2).toHaveBeenCalledOnce();
+    });
   });
 
   describe('error handling', () => {

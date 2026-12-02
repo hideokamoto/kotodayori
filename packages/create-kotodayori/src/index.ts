@@ -101,11 +101,11 @@ async function main() {
           shouldInstall: config.shouldInstall,
         });
         break;
-      default:
-        logger.error(
-          `Framework "${config.framework}" is not supported.`
-        );
+      default: {
+        const _exhaustive: never = config.framework;
+        logger.error(`Framework "${String(_exhaustive)}" is not supported.`);
         process.exit(1);
+      }
     }
 
     // Optionally add the kotodayori-webhooks agent skill for AI coding agents.

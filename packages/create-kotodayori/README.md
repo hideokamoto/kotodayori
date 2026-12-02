@@ -107,7 +107,7 @@ A new Kotodayori project includes:
 - **Webhook handlers** - Example payment and subscription handlers
 - **Type safety** - All Stripe event types fully typed
 - **Development tools** - Hot reload, build scripts, and type checking
-- **Environment setup** - `.env.example` with necessary configuration
+- **Environment setup** - `.env.example` for Node templates. Workers uses `.dev.vars.example`.
 - **Documentation** - README with setup and deployment instructions
 
 ## Example

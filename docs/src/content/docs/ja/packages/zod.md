@@ -51,7 +51,7 @@ router.use(withValidation(registry));
 
 ## Verifier ラッパー
 
-`createZodVerifier` を使用すると、検証時に Zod バリデーションを実行することもできます。既存の Verifier をラップし、パースされたイベントを返す前に Zod 検証を実行します。
+`createZodVerifier` を使用すると、検証時に Zod バリデーションを実行することもできます。既存の Verifier をラップし、パースされたイベントを返す前に Zod 検証を実行します。スキーマ失敗が Verifier で起きると HTTP 400、`withValidation` の dispatch 中に起きると HTTP 500 です。
 
 ## 未知のイベント
 

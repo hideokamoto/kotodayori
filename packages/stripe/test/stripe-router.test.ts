@@ -8,6 +8,7 @@ import {
   StripeEventMap,
   StripeVerifierRuntimeError,
   createStripeVerifier,
+  isStripeSignatureVerificationError,
 } from '../src/index.js';
 import type Stripe from 'stripe';
 
@@ -410,21 +411,24 @@ describe('createStripeVerifier', () => {
     expect(result.event).toBe(testEvent);
   });
 
-  it('should throw when stripe-signature header is missing', async () => {
+  it('forwards a missing stripe-signature header to the Stripe SDK', async () => {
+    const error = signatureVerificationError('No stripe-signature header value was provided.');
     const mockStripe = {
       webhooks: {
-        constructEventAsync: vi.fn().mockResolvedValue(testEvent),
+        constructEventAsync: vi.fn().mockRejectedValue(error),
       },
     } as unknown as Stripe;
 
     const verifier = createStripeVerifier(mockStripe, 'whsec_test');
 
-    await expect(verifier('{}', {})).rejects.toThrow(
-      'Missing stripe-signature header'
-    );
-    await expect(
-      verifier('{}', { 'stripe-signature': undefined })
-    ).rejects.toThrow('Missing stripe-signature header');
+    await expect(verifier('{}', {})).rejects.toBe(error);
+    await expect(verifier('{}', { 'stripe-signature': undefined })).rejects.toBe(error);
+    expect(mockStripe.webhooks.constructEventAsync).toHaveBeenCalledWith('{}', '', 'whsec_test');
+  });
+
+  it('recognizes Stripe signature errors by their type field', () => {
+    expect(isStripeSignatureVerificationError(signatureVerificationError('x'))).toBe(true);
+    expect(isStripeSignatureVerificationError(new Error('x'))).toBe(false);
   });
 
   it('should rethrow signature verification errors from constructEventAsync unchanged', async () => {
@@ -462,21 +466,19 @@ describe('createStripeVerifier', () => {
       expect(result.event).toBe(testEvent);
     });
 
-    it('should treat empty string signature as missing', async () => {
+    it('forwards an empty stripe-signature header to the Stripe SDK', async () => {
+      const error = signatureVerificationError('No stripe-signature header value was provided.');
       const mockStripe = {
         webhooks: {
-          constructEventAsync: vi.fn().mockResolvedValue(testEvent),
+          constructEventAsync: vi.fn().mockRejectedValue(error),
         },
       } as unknown as Stripe;
 
       const verifier = createStripeVerifier(mockStripe, 'whsec_test');
-      // Empty string is falsy, so it's treated as missing signature
       const headers = { 'stripe-signature': '' };
 
-      // Empty signature is treated as missing
-      await expect(verifier('{}', headers)).rejects.toThrow(
-        'Missing stripe-signature header'
-      );
+      await expect(verifier('{}', headers)).rejects.toBe(error);
+      expect(mockStripe.webhooks.constructEventAsync).toHaveBeenCalledWith('{}', '', 'whsec_test');
     });
 
     it('should handle signature with whitespace', async () => {

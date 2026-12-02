@@ -39,4 +39,25 @@ describe('skills/create-kotodayori/SKILL.md', () => {
       expect(skill).toContain(flag);
     }
   });
+
+  it('offers the same frameworks as the CLI', () => {
+    const prompts = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf-8');
+    const block = prompts.slice(prompts.indexOf("name: 'framework'"), prompts.indexOf("name: 'packageManager'"));
+    const values = [...block.matchAll(/value: '([^']+)'/g)].map((match) => match[1]);
+    expect(values).toEqual([...FRAMEWORKS]);
+  });
+
+  it('matches each template dev and build script', () => {
+    const readPkg = (name: string) =>
+      JSON.parse(readFileSync(new URL(`../templates/${name}/package.json`, import.meta.url), 'utf-8')) as {
+        scripts: Record<string, string>;
+      };
+    expect(readPkg('hono').scripts['dev']).toContain('--env-file=.env');
+    expect(readPkg('express').scripts['dev']).toContain('--env-file=.env');
+    expect(readPkg('lambda').scripts['build']).toBe('tsup');
+    expect(readPkg('eventbridge').scripts['build']).toBe('tsup');
+    expect(readPkg('workers').scripts['dev']).toBe('wrangler dev');
+    expect(readPkg('workers').scripts['build']).toBeUndefined();
+    expect(skill).not.toContain('all templates: `tsup`');
+  });
 });

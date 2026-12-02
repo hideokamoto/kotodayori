@@ -26,7 +26,7 @@ Then edit `.env` and add your Stripe API keys:
 ### 3. Run the Development Server
 
 ```bash
-{{PACKAGE_MANAGER}} dev
+{{PACKAGE_MANAGER}} run dev
 ```
 
 The server will start on `http://localhost:3000`.
@@ -49,7 +49,7 @@ stripe trigger payment_intent.succeeded
 
 ```
 src/
-├── index.ts              # Hono app (routes)
+├── index.ts              # Hono app and webhook route, imported by server.ts
 ├── server.ts             # Node.js entry point (@hono/node-server); `{{PACKAGE_MANAGER}} run dev` runs this
 └── handlers/
     ├── payment.ts        # Payment-related event handlers
@@ -75,14 +75,21 @@ All Stripe event types are fully typed for TypeScript autocomplete and type safe
 ### Build for Production
 
 ```bash
-{{PACKAGE_MANAGER}} build
+{{PACKAGE_MANAGER}} run build
 ```
 
-This template targets Node.js via `@hono/node-server`. For Cloudflare Workers with `fetchAdapter`, scaffold with `create-kotodayori --fw=workers` instead.
+### Deploy to Other Platforms
 
-### Deploy to Node or platform hosts
+This template runs on Node.js. For Cloudflare Workers, scaffold with `create-kotodayori --fw=workers`.
 
-This Hono application can run on Vercel, AWS Lambda with an HTTP adapter, Google Cloud Functions, or any Node.js host. See the [Hono deployment docs](https://hono.dev/getting-started/basic#starter) for platform-specific instructions.
+This Hono application can also be deployed to:
+
+- **Vercel**
+- **AWS Lambda**
+- **Google Cloud Functions**
+- **Any Node.js hosting**
+
+See the [Hono deployment docs](https://hono.dev/getting-started/basic#starter) for platform-specific instructions.
 
 ## Resources
 

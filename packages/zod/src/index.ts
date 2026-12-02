@@ -1,4 +1,4 @@
-import { consoleLogger, type Logger, type WebhookEvent, type Middleware, type Verifier, type VerifyResult } from '@kotodayori/core';
+import { consoleLogger, WebhookRouter, type Logger, type WebhookEvent, type Middleware, type Verifier, type VerifyResult, type WebhookRouterOptions } from '@kotodayori/core';
 import { z } from 'zod';
 
 /**
@@ -172,16 +172,23 @@ export class SchemaRegistry<TEventMap extends Record<string, WebhookEvent> = Rec
   }
 
   /**
-   * Validate an event against its registered schema
+   * Validate an event against its registered schema.
    *
-   * @throws ZodError if validation fails
+   * A schema failure throws {@link WebhookValidationError}. An event type with no
+   * schema is returned unchanged. Parsed `id`, `type`, and `data.object` are written
+   * back onto `event`. Fields the schema does not describe, such as `created` or
+   * `data.previous_attributes`, stay on `event`.
    */
   validate(event: WebhookEvent): WebhookEvent {
     const schema = this.schemas.get(event.type);
     if (!schema) {
-      return event; // No schema registered, pass through
+      return event;
     }
-    return schema.parse(event) as WebhookEvent;
+    const result = schema.safeParse(event);
+    if (!result.success) {
+      throw validationError(event.type, result.error);
+    }
+    return applyParsedEvent(event, result.data as WebhookEvent);
   }
 
   /**
@@ -239,6 +246,22 @@ export class UnknownEventTypeError extends Error {
     super(`Unknown event type: "${eventType}"`);
     this.name = 'UnknownEventTypeError';
   }
+}
+
+function validationError(eventType: string, error: z.ZodError): WebhookValidationError {
+  return new WebhookValidationError(
+    `Validation failed for event type "${eventType}": ${error.message}`,
+    error,
+    eventType
+  );
+}
+
+/** Copies parsed id, type, and data.object onto the original event. Other fields stay. */
+function applyParsedEvent(target: WebhookEvent, parsed: WebhookEvent): WebhookEvent {
+  target.id = parsed.id;
+  target.type = parsed.type;
+  target.data.object = parsed.data.object;
+  return target;
 }
 
 function assertRegisteredOrAllowUnknown(
@@ -338,11 +361,7 @@ export function withValidation<TEventMap extends Record<string, WebhookEvent>>(
     const result = registry.safeParse(event);
 
     if (!result.success) {
-      const error = new WebhookValidationError(
-        `Validation failed for event type "${event.type}": ${result.error.message}`,
-        result.error,
-        event.type
-      );
+      const error = validationError(event.type, result.error);
 
       if (onError) {
         try {
@@ -355,14 +374,7 @@ export function withValidation<TEventMap extends Record<string, WebhookEvent>>(
       throw error;
     }
 
-    const validatedEvent = result.data;
-
-    const eventKeys = Object.getOwnPropertyNames(event);
-    for (const key of eventKeys) {
-      delete (event as unknown as Record<string, unknown>)[key];
-    }
-
-    Object.assign(event, validatedEvent);
+    applyParsedEvent(event, result.data);
 
     return next();
   };
@@ -427,13 +439,32 @@ export function createZodVerifier<T extends WebhookEvent>(
     const parseResult = registry.safeParse(result.event);
 
     if (!parseResult.success) {
-      throw new WebhookValidationError(
-        `Event validation failed for "${result.event.type}": ${parseResult.error.message}`,
-        parseResult.error,
-        result.event.type
-      );
+      throw validationError(result.event.type, parseResult.error);
     }
 
-    return { event: parseResult.data as T };
+    applyParsedEvent(result.event, parseResult.data);
+    return result;
   };
+}
+
+/**
+ * Builds a router whose event map is the `defineEvent` list, and attaches
+ * {@link withValidation} for that list.
+ */
+export function createValidatedRouter<
+  TDefs extends Record<string, EventSchemaDefinition<string, z.ZodType<WebhookEvent>>>,
+  TContext = unknown,
+>(
+  definitions: TDefs,
+  options?: {
+    router?: WebhookRouterOptions<TContext>;
+    validation?: ValidationMiddlewareOptions;
+  }
+): WebhookRouter<InferEventMap<TDefs>, TContext> {
+  const registry = new SchemaRegistry<InferEventMap<TDefs>>().registerAll(definitions);
+  const router = new WebhookRouter<InferEventMap<TDefs>, TContext>(options?.router);
+  // `keyof` of a generic mapped type includes `number` and `symbol`, so the
+  // event union is not proven to be `WebhookEvent`. `defineEvent` schemas are.
+  router.use(withValidation(registry, options?.validation) as never);
+  return router;
 }

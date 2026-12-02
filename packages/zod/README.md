@@ -37,8 +37,7 @@ yarn add @kotodayori/zod @kotodayori/core zod
 ### Basic Validation with Middleware
 
 ```typescript
-import { WebhookRouter } from '@kotodayori/core';
-import { SchemaRegistry, defineEvent, withValidation, InferEventMap } from '@kotodayori/zod';
+import { SchemaRegistry, withValidation, createEventSchema, createValidatedRouter, defineEvent } from '@kotodayori/zod';
 import { z } from 'zod';
 
 const issueOpened = defineEvent('issue.opened', z.object({
@@ -53,14 +52,7 @@ const issueClosed = defineEvent('issue.closed', z.object({
   closedAt: z.string().datetime(),
 }));
 
-const schemas = { issueOpened, issueClosed };
-type EventMap = InferEventMap<typeof schemas>;
-
-const registry = new SchemaRegistry<EventMap>().registerAll(schemas);
-
-const router = new WebhookRouter<EventMap>();
-
-router.use(withValidation(registry));
+const router = createValidatedRouter({ issueOpened, issueClosed });
 
 router.on('issue.opened', async (event) => {
   const issue = event.data.object;
@@ -216,6 +208,8 @@ function withValidation<TEventMap>(
 ): Middleware
 ```
 
+When the schema describes `data.object`, validation writes `id`, `type`, and `data.object` back onto the event the router dispatched. Other fields, such as `created` and `data.previous_attributes`, stay.
+
 **Options:**
 
 ```typescript
@@ -248,6 +242,20 @@ router.use(withValidation(registry, {
     console.error('Validation failed:', error);
   },
 }));
+```
+
+### createValidatedRouter
+
+Build a router whose event map comes from `defineEvent` records, and install `withValidation`.
+
+```typescript
+function createValidatedRouter<TDefs, TContext = unknown>(
+  definitions: TDefs,
+  options?: {
+    router?: WebhookRouterOptions<TContext>;
+    validation?: ValidationMiddlewareOptions;
+  }
+): WebhookRouter<InferEventMap<TDefs>, TContext>
 ```
 
 ### createZodVerifier
@@ -417,7 +425,7 @@ router.use(withValidation(registry, {
   onError: (error) => {
     if (error instanceof WebhookValidationError) {
       console.error(`Validation failed for ${error.eventType}`);
-      console.error('Zod issues:', error.zodError.issues);
+      console.error('Zod errors:', error.zodError.issues);
     }
   },
 }));

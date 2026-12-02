@@ -47,21 +47,6 @@ describe('Main CLI Integration', () => {
     });
   });
 
-  describe('Framework validation', () => {
-    it('should accept hono framework', () => {
-      const framework = 'hono';
-      expect(framework).toBe('hono');
-    });
-
-    it('should identify unsupported frameworks', () => {
-      const unsupportedFrameworks = ['express', 'lambda', 'eventbridge'];
-
-      unsupportedFrameworks.forEach(fw => {
-        expect(fw).not.toBe('hono');
-      });
-    });
-  });
-
   describe('Configuration assembly', () => {
     it('should combine CLI options with prompt results', () => {
       const cliOptions = {

@@ -15,15 +15,7 @@ Kotodayori は Stripe 専用ではありません。次の 2 つを用意すれ�
 多くのプロバイダーは、生のリクエストボディを HMAC-SHA256 で署名します。`@kotodayori/core` は `verifyHmacSha256`、`hmacSha256`、`bytesToHex`、`hexToBytes`、`bytesToBase64`、`base64ToBytes`、`payloadToText` を出しています。Web Crypto の `crypto.subtle.verify` は署名を定時間で比較し、同じコードが Node.js 20 以降、Cloudflare Workers などのエッジランタイムでも動きます。
 
 ```typescript
-const encoder = new TextEncoder();
-
-async function verifyHmacSha256(secret: string, body: string | Uint8Array, signature: Uint8Array) {
-  const key = await crypto.subtle.importKey(
-    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
-  );
-  const data = typeof body === 'string' ? encoder.encode(body) : new Uint8Array(body);
-  return crypto.subtle.verify('HMAC', key, new Uint8Array(signature), data);
-}
+import { verifyHmacSha256 } from '@kotodayori/core';
 ```
 
 署名は、受け取ったままの生のボディ（`string` または `Uint8Array`。Node.js の `Buffer` は `Uint8Array` です）に対して検証してください。先に JSON をパースして再シリアライズするとバイト列が変わり、署名が一致しなくなります。シークレットはログに出力しないでください。
@@ -69,12 +61,7 @@ type CircleCIEventMap = {
 このヘッダーには複数のバージョンが並ぶことがあります（`v1=...,v2=...`）。CircleCI のドキュメントは、ダウングレード攻撃を防ぐために最新のバージョンだけを検証するよう求めています。現時点で最新かつ唯一のバージョンは `v1` です。
 
 ```typescript
-import type { Verifier } from '@kotodayori/core';
-
-function hexToBytes(hex: string): Uint8Array | null {
-  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) return null;
-  return new Uint8Array(hex.match(/../g)!.map((pair) => parseInt(pair, 16)));
-}
+import { hexToBytes, verifyHmacSha256, type Verifier } from '@kotodayori/core';
 
 function createCircleCIVerifier(secret: string): Verifier {
   return async (payload, headers) => {
@@ -136,7 +123,7 @@ app.post('/webhooks/circleci', honoAdapter(router, {
 
 ```typescript
 import { Hono } from 'hono';
-import { WebhookRouter, type Verifier, type WebhookDispatcher, type WebhookEvent } from '@kotodayori/core';
+import { WebhookRouter, payloadToText, base64ToBytes, verifyHmacSha256, type Verifier, type WebhookDispatcher, type WebhookEvent } from '@kotodayori/core';
 import { honoAdapter } from '@kotodayori/hono';
 import type { webhook } from '@line/bot-sdk';
 
@@ -162,18 +149,12 @@ function createLineVerifier(channelSecret: string): Verifier<LineCallbackEvent> 
     const header = headers['x-line-signature'];
     if (!header) throw new Error('Missing x-line-signature header');
 
-    let signature: Uint8Array;
-    try {
-      signature = Uint8Array.from(atob(header), (c) => c.charCodeAt(0));
-    } catch {
-      throw new Error('Invalid signature');
-    }
-    if (!(await verifyHmacSha256(channelSecret, payload, signature))) {
+    const signature = base64ToBytes(header);
+    if (!signature || !(await verifyHmacSha256(channelSecret, payload, signature))) {
       throw new Error('Invalid signature');
     }
 
-    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
-    const body = JSON.parse(text) as webhook.CallbackRequest;
+    const body = JSON.parse(payloadToText(payload)) as webhook.CallbackRequest;
     return { event: { id: crypto.randomUUID(), type: 'line.callback', data: { object: body } } };
   };
 }

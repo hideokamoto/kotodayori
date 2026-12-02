@@ -7,7 +7,7 @@ Kotodayori supports flexible routing: grouping by prefix, mounting nested router
 
 ## Grouping by prefix
 
-Use `group(prefix, callback)` to register handlers under a common prefix without repeating it:
+Use `group(prefix, callback)` to register handlers under a common prefix without repeating it. `group().on` is typed to the prefixed event. `group().use` registers middleware on the parent router, so it runs for every event type. Use `route()` when middleware must stay on the prefix.
 
 ```typescript
 const router = new StripeWebhookRouter();
