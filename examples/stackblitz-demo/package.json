@@ -15,7 +15,7 @@
     "@kotodayori/hono": "^2.0.0",
     "@kotodayori/stripe": "^2.0.0",
     "hono": "^4.13.17",
-    "stripe": "^23.1.0"
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
