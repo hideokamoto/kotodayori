@@ -5,6 +5,8 @@ description: Hono アダプターを使って Kotodayori の Webhook ハンド�
 
 Cloudflare Workers は Webhook ハンドラーに最適なランタイムです。リクエストはエッジで処理され、コールドスタートはほぼゼロであり、[Hono アダプター](/packages/hono)とも自然に統合できます。Node.js との主な違いは、**`process.env` が存在しない**ことです。シークレットやバインディング（D1、KV、キューなど）は、グローバル変数ではなくリクエストごとに `c.env` 経由で提供されます。
 
+`fetchAdapter` と `.dev.vars` が入った Worker をすぐ試すには、Node の Hono テンプレートを改造する代わりに `npx create-kotodayori my-app --fw=workers` でスキャフォールドしてください。
+
 このガイドでは、ルーターとハンドラーを**モジュールスコープ**（リクエストごとに再作成せず、一度だけ登録）に保ちながら、ハンドラー内でリクエストごとのバインディングにアクセスする方法を説明します。
 
 ## `wrangler.jsonc` の設定

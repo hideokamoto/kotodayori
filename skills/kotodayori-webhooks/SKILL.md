@@ -2,7 +2,7 @@
 name: kotodayori-webhooks
 description: >
   Kotodayori: type-safe webhook routing (@kotodayori/core), Stripe helpers
-  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge, workers), Zod
+  (@kotodayori/stripe), adapters (hono, fetch, express, lambda, eventbridge), Workers template with fetch, Zod
   (@kotodayori/zod), and create-kotodayori scaffolding. Use when implementing
   or debugging webhook routes, signature verification, Stripe event handlers,
   framework adapters, or the create-kotodayori CLI. Keywords: WebhookRouter,

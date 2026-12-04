@@ -50,7 +50,7 @@ stripe trigger payment_intent.succeeded
 ```
 src/
 ├── index.ts              # Hono app and webhook route, imported by server.ts
-├── server.ts             # Node.js entry point (@hono/node-server); `npm run dev` runs this
+├── server.ts             # Node.js entry point (@hono/node-server); `{{PACKAGE_MANAGER}} run dev` runs this
 └── handlers/
     ├── payment.ts        # Payment-related event handlers
     └── subscription.ts   # Subscription-related event handlers

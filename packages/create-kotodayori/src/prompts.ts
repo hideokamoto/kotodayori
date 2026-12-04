@@ -2,6 +2,7 @@ import prompts from 'prompts';
 import type { Framework } from './cli.js';
 import type { PackageManager } from './utils/install.js';
 import type { SkillAgent } from './utils/files.js';
+import { validateProjectNameInput } from './utils/projectName.js';
 
 export interface ProjectConfig {
   projectName: string;
@@ -22,8 +23,7 @@ export async function promptForConfig(
       name: 'projectName',
       message: 'Project name:',
       initial: 'my-webhook-handler',
-      validate: (value: string) =>
-        value.length > 0 ? true : 'Project name is required',
+      validate: (value: string) => validateProjectNameInput(value),
     });
   }
 

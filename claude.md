@@ -51,7 +51,7 @@ packages/
 - `WebhookEvent` - Base event interface
 - `Verifier` - Type for signature verification functions
 - `EventHandler<TEvent>` - Type for event handler functions
-- `Middleware` - Type for middleware functions
+- `Middleware<TEvent, TContext>` - Type for middleware functions
 
 **Key Methods**:
 ```typescript
@@ -229,7 +229,7 @@ function honoAdapter<TEventMap extends Record<string, WebhookEvent>>(
 
 interface HonoAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -260,7 +260,7 @@ function expressAdapter<TEventMap extends Record<string, WebhookEvent>>(
 
 interface ExpressAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -282,11 +282,11 @@ interface ExpressAdapterOptions {
 function lambdaAdapter<TEventMap extends Record<string, WebhookEvent>>(
   router: WebhookRouter<TEventMap>,
   options: LambdaAdapterOptions
-): Handler<APIGatewayProxyEvent, APIGatewayProxyResult>
+): Handler<APIGatewayProxyEvent | APIGatewayProxyEventV2, APIGatewayProxyResult>
 
 interface LambdaAdapterOptions {
   verifier: Verifier;
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 
@@ -310,7 +310,7 @@ function eventBridgeAdapter<TEventMap extends Record<string, WebhookEvent>>(
 ): Handler<EventBridgeEvent<string, any>, void>
 
 interface EventBridgeAdapterOptions {
-  onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
 }
 ```
 

@@ -117,12 +117,26 @@ router.on(['order.created', 'order.updated'], async (event) => {
 
 #### `use(middleware)`
 
-イベントハンドラーの前に実行されるミドルウェアを登録します。`next()` を呼ばずに return すると、その配送は受信済みになります。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
+イベントハンドラーの前に実行されるミドルウェアを登録します。
 
 ```typescript
 router.use(async (event, next) => {
   console.log(`Processing ${event.type}`);
   await next();
+});
+```
+
+### 未登録のイベント
+
+ハンドラーが未登録のイベント型が `dispatch()` されると、ミドルウェアチェーンを実行し、`No handlers registered` をログに出して、値なく resolve します。`handleWebhook()` は 200 を返します。`onUnhandled` を渡すと、メトリクス、デッドレターキュー、対象を絞ったアラートなど、通常のハンドラーと同じミドルウェアとエラー経路で処理できます。
+
+`next()` を呼ばずに return したミドルウェアは、その配送を受信済みにします。`handleWebhook()` は 200 を返します。再送させたいフィルタは throw してください。
+
+```typescript
+const router = new WebhookRouter<MyEventMap>({
+  onUnhandled: async (event, context) => {
+    metrics.increment('webhook.unhandled', { type: event.type });
+  },
 });
 ```
 
@@ -239,7 +253,7 @@ type Verifier<T extends WebhookEvent> = (
 ) => VerifyResult<T> | Promise<VerifyResult<T>>;
 ```
 
-### カスタム Verifier の `Uint8Array` 対応（次のメジャーリリースでの破壊的変更）
+### カスタム Verifier の `Uint8Array` 対応（core 2.0.0 で導入）
 
 `Verifier` の `payload` 型は `string | Buffer` から `string | Uint8Array` に変わりました。公開型が `@types/node` に依存しなくなり、Cloudflare Workers や Deno でも型が解決できます。Node.js の `Buffer` は `Uint8Array` のサブクラスなので、Express や Lambda の実行時の動作は変わりません。自作の Verifier では次の 2 点を確認してください。
 

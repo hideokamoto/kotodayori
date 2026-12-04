@@ -20,7 +20,7 @@ pnpm add @kotodayori/zod @kotodayori/core zod
 yarn add @kotodayori/zod @kotodayori/core zod
 ```
 
-**Note**: Both `@kotodayori/core` and `zod` are peer dependencies and must be installed separately. Requires Zod v4.0.0 or higher.
+**Note**: `zod` is the only peer dependency and must be installed separately. Requires Zod v4.0.0 or higher. `@kotodayori/core` is a direct dependency of this package.
 
 ## Features
 
@@ -68,7 +68,7 @@ import { createZodVerifier } from '@kotodayori/zod';
 const verifier = createZodVerifier({
   verifier: createMyCustomVerifier(secret),
   registry,
-  allowUnknownEvents: false, // Reject events without schemas
+  // allowUnknownEvents defaults to true. Only registered types are validated strictly.
 });
 
 app.post('/webhook', honoAdapter(router, { verifier }));
@@ -284,7 +284,6 @@ interface ZodVerifierOptions<T> {
 const verifier = createZodVerifier({
   verifier: createStripeVerifier(stripe, secret),
   registry,
-  allowUnknownEvents: false,
 });
 ```
 
@@ -412,6 +411,8 @@ const notificationSchema = createEventSchema('notification', z.object({
 ```
 
 ## Error Handling
+
+`createZodVerifier` runs during verification. When it throws, adapters respond with HTTP 400. `withValidation` runs during dispatch. When it throws, adapters respond with HTTP 500.
 
 ### WebhookValidationError
 

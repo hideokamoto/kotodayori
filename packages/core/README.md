@@ -243,7 +243,7 @@ type Verifier<T extends WebhookEvent> = (
 ) => VerifyResult<T> | Promise<VerifyResult<T>>;
 ```
 
-### Migrating custom verifiers to `Uint8Array` (breaking in the next major release)
+### Migrating custom verifiers to `Uint8Array` (shipped in core 2.0.0)
 
 `Verifier` now takes `payload: string | Uint8Array` instead of `string | Buffer`, so the published types no longer need `@types/node` (Cloudflare Workers, Deno). Node.js `Buffer` is a `Uint8Array` subclass, so Express and Lambda behave the same at runtime. Two things in your own verifiers may need changes:
 

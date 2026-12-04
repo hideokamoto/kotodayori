@@ -51,12 +51,16 @@ function honoAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: {
     verifier: Verifier;
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    logger?: Logger;
+    createContext?: (c: THonoContext) => TContext | Promise<TContext>;
   }
 ): (c: Context) => Promise<Response>
 ```
 
-- **verifier** — Required. Verifies the request and returns the event (e.g. `createStripeVerifier`).
-- **onError** — Optional. Called when a handler throws; useful for logging or error reporting.
+- **verifier**. Required. Verifies the request and returns the event (for example `createStripeVerifier`).
+- **onError**. Optional. Called with the error and the verified event when a handler throws.
+- **logger**. Optional. Receives adapter diagnostics such as verification failures. Defaults to `consoleLogger`.
+- **createContext**. Optional. Builds the context passed to handlers. Required when the router's context type is not satisfied by Hono's `Context`. Defaults to `(c) => c`.
 
 The adapter uses `c.req.text()` for the raw body (required for signature verification) and returns standard Hono `Response` objects (200 on success, 400 on verification failure, 500 on handler error).

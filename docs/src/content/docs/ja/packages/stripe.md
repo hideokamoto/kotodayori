@@ -62,6 +62,8 @@ const verifier = createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!
 
 Verifier は `Stripe-Signature` ヘッダーを検証し、パースされたイベントを返します。検証前に Webhook ボディを JSON パースしないでください。`stripe-signature` が無い、または空のときは `constructEventAsync` に渡します。SDK は `StripeSignatureVerificationError` を投げ、`handleWebhook` は HTTP 400 を返します。`StripeVerifierRuntimeError` も HTTP 400 です。
 
+`stripe-signature` ヘッダーがない、または空のとき、Stripe SDK を呼ぶ前に素の `Error`（`Missing stripe-signature header`）を投げます。`StripeSignatureVerificationError` ではありません。
+
 署名の不一致、タイムスタンプの期限切れ、ヘッダーの形式不正は、Stripe の `StripeSignatureVerificationError` のまま投げ直します。それ以外の Stripe SDK のエラーは、リクエストではなく実行環境側の問題であることが多いため、`StripeVerifierRuntimeError` で包んで元のエラーを `cause` に保持します。たとえば StackBlitz の WebContainers では、Stripe SDK の Node.js 版ビルドが `crypto.timingSafeEqual` で例外を投げます。その環境では Node.js を `--conditions=worker` 付きで起動し、SDK に Web 標準版のビルドを読み込ませてください。
 
 ## Stripe イベントのカバレッジ

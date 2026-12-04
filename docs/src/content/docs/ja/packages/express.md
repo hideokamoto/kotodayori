@@ -15,7 +15,7 @@ Express アダプターは、Kotodayori ルーターを Express アプリに接�
 pnpm add @kotodayori/express express
 ```
 
-**ピア依存関係**: `express` >= 4.0.0
+**ピア依存関係**: `express` >= 4.17.0
 
 ## 使い方
 
@@ -41,7 +41,7 @@ app.post(
   express.raw({ type: 'application/json' }),
   expressAdapter(router, {
     verifier: createStripeVerifier(stripe, process.env.STRIPE_WEBHOOK_SECRET!),
-    onError: async (error) => console.error(error),
+    onError: async (error, event) => console.error(error, event.type),
   })
 );
 
@@ -55,9 +55,24 @@ function expressAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
   options: {
     verifier: Verifier;
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    logger?: Logger;
+    createContext?: (req: Request, res: Response) => TContext | Promise<TContext>;
   }
 ): express.RequestHandler
 ```
 
-ボディが既にパース済みの場合（例: `express.json()` 使用時）、アダプターは **400 Bad Request** を返し、verifier は呼び出されません。Webhook ルートでは、アダプターの前に必ず `express.raw({ type: 'application/json' })` を配置してください。
+`expressWebhook` は `express.raw({ type: 'application/json' })` と `expressAdapter` を返します。
+
+```typescript
+app.post('/webhook', ...expressWebhook(router, { verifier }));
+```
+
+- **verifier**. 必須。
+- **onError**. 任意。ハンドラーが例外を投げたとき、エラーと検証済みイベントを受け取ります。
+- **logger**. 任意。署名検証の失敗など、アダプターの診断を受け取ります。既定は `consoleLogger` です。
+- **createContext**. 任意。ハンドラーに渡すコンテキストを組み立てます。ルーターのコンテキスト型を Express の `Request` が満たさないときは必須です。既定は `(req) => req` です。
+
+`expressWebhook` は Express 4.17.0 以降が必要です。`express.raw` がそのリリースで追加されました。
+
+ボディが既にパース済みの場合（`express.json()` を使ったときなど）、アダプターは **400 Bad Request** を返し、verifier は呼び出されません。

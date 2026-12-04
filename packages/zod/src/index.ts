@@ -41,13 +41,17 @@ export function createEventSchema<
   TType extends string,
   TDataObject extends z.ZodTypeAny,
 >(type: TType, dataObjectSchema: TDataObject) {
-  return z.object({
-    id: baseEventSchema.shape.id,
-    type: z.literal(type),
-    data: z.object({
-      object: dataObjectSchema,
-    }),
-  });
+  return z
+    .object({
+      id: baseEventSchema.shape.id,
+      type: z.literal(type),
+      data: z
+        .object({
+          object: dataObjectSchema,
+        })
+        .passthrough(),
+    })
+    .passthrough();
 }
 
 /**

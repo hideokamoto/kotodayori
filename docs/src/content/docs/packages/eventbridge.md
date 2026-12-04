@@ -29,7 +29,7 @@ router.on('my.event', async (event) => {
 });
 
 export const handler = eventBridgeAdapter(router, {
-  onError: async (error) => console.error(error),
+  onError: async (error, event) => console.error(error, event.type),
 });
 ```
 
@@ -38,10 +38,17 @@ export const handler = eventBridgeAdapter(router, {
 ```typescript
 function eventBridgeAdapter<TEventMap>(
   router: WebhookRouter<TEventMap>,
-  options: {
-    onError?: (error: Error, event?: WebhookEvent) => Promise<void>;
+  options?: {
+    onError?: (error: Error, event: WebhookEvent) => Promise<void> | void;
+    createContext?: (
+      event: EventBridgeEvent<string, unknown>,
+      context: Context
+    ) => TContext | Promise<TContext>;
   }
 ): Handler<EventBridgeEvent<string, unknown>, void>
 ```
+
+- **onError**. Optional. Called with the error and the verified event when a handler throws.
+- **createContext**. Optional. Builds the context passed to handlers. Required when the router's context type is not satisfied by `EventBridgeInvocation`. Defaults to `(event, context) => ({ event, context })`.
 
 The adapter expects the webhook payload in `event.detail`. There is no `verifier` option: EventBridge guarantees event authenticity within your account.

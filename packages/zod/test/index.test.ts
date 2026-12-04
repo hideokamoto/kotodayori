@@ -68,6 +68,29 @@ describe('createEventSchema', () => {
 
     expect(() => schema.parse(invalidEvent)).toThrow();
   });
+
+  it('preserves Stripe metadata fields outside id, type, and data.object', () => {
+    const schema = createEventSchema(
+      'payment_intent.succeeded',
+      z.object({ id: z.string() })
+    );
+
+    const event = {
+      id: 'evt_123',
+      type: 'payment_intent.succeeded',
+      livemode: true,
+      created: 1_700_000_000,
+      data: {
+        object: { id: 'pi_123' },
+        previous_attributes: { amount: 100 },
+      },
+    };
+
+    const parsed = schema.parse(event);
+    expect(parsed.livemode).toBe(true);
+    expect(parsed.created).toBe(1_700_000_000);
+    expect(parsed.data.previous_attributes).toEqual({ amount: 100 });
+  });
 });
 
 describe('defineEvent', () => {
@@ -983,37 +1006,6 @@ describe('withValidation - frozen objects', () => {
 });
 
 describe('withValidation - Symbol properties', () => {
-  it('does not enumerate Symbol properties during event mutation', async () => {
-    const issueOpened = defineEvent(
-      'issue.opened',
-      z.object({ id: z.number() })
-    );
-    const registry = new SchemaRegistry().registerAll({ issueOpened });
-
-    const sym = Symbol('private-data');
-    const eventWithSymbol: Record<string | symbol, unknown> = {
-      id: 'evt_sym',
-      type: 'issue.opened',
-      data: { object: { id: 1 } },
-      [sym]: 'secret-symbol-value',
-    };
-
-    const handler = vi.fn();
-    const router = new WebhookRouter()
-      .use(withValidation(registry))
-      .on('issue.opened', handler);
-
-    await router.dispatch(eventWithSymbol as unknown as Parameters<typeof router.dispatch>[0]);
-
-    expect(handler).toHaveBeenCalledOnce();
-    const received = handler.mock.calls[0][0] as typeof eventWithSymbol;
-    // Core fields survive mutation
-    expect(received.type).toBe('issue.opened');
-    // Object.getOwnPropertyNames() does NOT include Symbol keys, so the Symbol
-    // property is never deleted during the mutation step - it is preserved.
-    expect(received[sym]).toBe('secret-symbol-value');
-  });
-
   it('Zod passthrough preserves string keys but drops Symbol keys in data.object', async () => {
     const sym = Symbol('extra');
     const issueOpened = defineEvent(

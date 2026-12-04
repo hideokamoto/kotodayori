@@ -78,40 +78,9 @@ All Stripe event types are fully typed for TypeScript autocomplete and type safe
 pnpm build
 ```
 
-### Deploy to Cloudflare Workers
+This sample targets Node.js via `@hono/node-server`. For Workers with `fetchAdapter`, use the `create-kotodayori --fw=workers` template or the Workers guide in the Kotodayori docs.
 
-1. Install Wrangler:
-
-```bash
-pnpm add -D wrangler
-```
-
-2. Create `wrangler.toml`:
-
-```toml
-name = "sample-hono-stripe"
-main = "src/index.ts"
-compatibility_date = "2024-01-01"
-
-[vars]
-PORT = "8787"
-```
-
-3. Deploy:
-
-```bash
-pnpm wrangler deploy
-```
-
-### Deploy to Other Platforms
-
-This Hono application can be deployed to:
-
-- **Cloudflare Workers** (recommended)
-- **Vercel**
-- **AWS Lambda**
-- **Google Cloud Functions**
-- **Any Node.js hosting**
+### Deploy to Node or platform hosts
 
 See the [Hono deployment docs](https://hono.dev/getting-started/basic#starter) for platform-specific instructions.
 
