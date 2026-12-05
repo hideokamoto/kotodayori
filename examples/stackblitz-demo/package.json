@@ -11,14 +11,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.6",
-    "@kotodayori/hono": "^2.0.0",
-    "@kotodayori/stripe": "^2.0.0",
-    "hono": "^4.13.17",
-    "stripe": "^23.1.0"
+    "@hono/node-server": "^2.1.11",
+    "@kotodayori/hono": "^2.0.3",
+    "@kotodayori/stripe": "^2.1.0",
+    "hono": "^4.13.23",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
