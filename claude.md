@@ -1114,7 +1114,7 @@ When working on this codebase:
 ### Agent skills and AGENTS.md
 
 - Read the repository root **`AGENTS.md`** for a compact map of packages and non-negotiable rules (raw body, Express `express.raw`, verification order).
-- For webhook-specific workflows, use the distributable **`kotodayori-webhooks`** skill under `skills/kotodayori-webhooks/SKILL.md`. Install into an agent with `npx skills add hideokamoto/kotodayori --skill kotodayori-webhooks -y` (see `skills/README.md` for `gh` / sparse-checkout). It complements this file with CLI usage, example paths, and verification commands.
+- For webhook-specific workflows, use the distributable **`kotodayori-webhooks`** skill under `skills/kotodayori-webhooks/SKILL.md`. Install into an agent with `npx skills add hideokamoto/kotodayori --skill kotodayori-webhooks -y` (see `skills/README.md` for `gh` / sparse-checkout). The repository root is also a Claude Code plugin and marketplace (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`); install with `claude plugin marketplace add hideokamoto/kotodayori` then `claude plugin install kotodayori@kotodayori`. After editing either manifest, run `claude plugin validate .`. It complements this file with CLI usage, example paths, and verification commands.
 
 **Key Files to Review Before Changes**:
 - `packages/core/src/index.ts` - Core routing logic (290 lines)

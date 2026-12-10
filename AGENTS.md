@@ -35,4 +35,13 @@ npx skills add hideokamoto/kotodayori --skill create-kotodayori -y
 
 **When you change `packages/create-kotodayori` (flags, accepted values, `engines.node`, generated output), update `skills/create-kotodayori/SKILL.md` in the same change.** `packages/create-kotodayori/src/skill.test.ts` fails when the Node.js range or the option list drifts. The docs site serves this file at build time (`/skill.md`, `/.well-known/agent-skills/`), so there is no copy to sync.
 
+The same skills also ship as the Claude Code plugin `kotodayori` (the repository root is the plugin and its marketplace; manifests are in `.claude-plugin/`, and Claude Code picks up `skills/` automatically, so do not copy the skills anywhere):
+
+```bash
+claude plugin marketplace add hideokamoto/kotodayori
+claude plugin install kotodayori@kotodayori
+```
+
+After editing `.claude-plugin/*.json`, run `claude plugin validate .`.
+
 See [`skills/README.md`](./skills/README.md) for `gh` and sparse-checkout variants.

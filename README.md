@@ -64,6 +64,13 @@ npx skills add hideokamoto/kotodayori --skill kotodayori-webhooks -y
 npx skills add hideokamoto/kotodayori --skill create-kotodayori -y
 ```
 
+- **Claude Code plugin `kotodayori`**: this repository is also a Claude Code marketplace, and the same two skills ship as one plugin (`.claude-plugin/`). They then run as `/kotodayori:kotodayori-webhooks` and `/kotodayori:create-kotodayori`.
+
+```bash
+claude plugin marketplace add hideokamoto/kotodayori
+claude plugin install kotodayori@kotodayori
+```
+
 When you change the `create-kotodayori` CLI (flags, accepted values, `engines.node`), update `skills/create-kotodayori/SKILL.md` in the same pull request. `packages/create-kotodayori/src/skill.test.ts` fails when they drift apart.
 
 ## Getting Started

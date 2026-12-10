@@ -1,0 +1,13 @@
+{
+  "name": "kotodayori",
+  "displayName": "Kotodayori",
+  "description": "Agent skills for Kotodayori: type-safe webhook routing for TypeScript (Stripe, Hono, Express, Lambda, EventBridge) and the create-kotodayori scaffolding CLI.",
+  "author": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
+  "homepage": "https://kotodayori.hidetaka.dev/",
+  "repository": "https://github.com/hideokamoto/kotodayori",
+  "license": "MIT",
+  "keywords": ["webhook", "stripe", "hono", "express", "lambda", "eventbridge", "typescript"]
+}
