@@ -21,7 +21,18 @@ Use this skill when working on webhook routing, Stripe verification, adapters, t
 
 This skill is published as a **directory under `skills/kotodayori-webhooks/`** in the [kotodayori](https://github.com/hideokamoto/kotodayori) repo, compatible with the [`skills` CLI](https://www.npmjs.com/package/skills) used by [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills).
 
-### Option A: `npx skills add` (recommended)
+### Option A: Claude Code plugin
+
+The repository is also a Claude Code marketplace, and this skill ships in its `kotodayori` plugin together with `create-kotodayori`:
+
+```bash
+claude plugin marketplace add hideokamoto/kotodayori
+claude plugin install kotodayori@kotodayori
+```
+
+The skill then runs as `/kotodayori:kotodayori-webhooks`.
+
+### Option B: `npx skills add`
 
 ```bash
 # Default branch on GitHub — install only this skill into the current project
@@ -33,7 +44,7 @@ npx skills add https://github.com/hideokamoto/kotodayori/tree/main/skills/kotoda
 
 Use `-g` to install into the user home agent directories instead of the project. Combine with `-a cursor` / `-a claude-code` (see `npx skills add --help`) to target a specific agent.
 
-### Option B: `gh` clone + `npx skills add`
+### Option C: `gh` clone + `npx skills add`
 
 ```bash
 gh repo clone hideokamoto/kotodayori /tmp/kotodayori -- --depth 1
@@ -41,7 +52,7 @@ npx skills add /tmp/kotodayori/skills/kotodayori-webhooks --copy -y
 rm -rf /tmp/kotodayori
 ```
 
-### Option C: sparse checkout (minimal download)
+### Option D: sparse checkout (minimal download)
 
 ```bash
 mkdir kotodayori-skill && cd kotodayori-skill

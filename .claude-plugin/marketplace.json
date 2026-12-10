@@ -1,0 +1,17 @@
+{
+  "name": "kotodayori",
+  "description": "Agent skills for Kotodayori, a type-safe webhook router for TypeScript.",
+  "owner": {
+    "name": "Hidetaka Okamoto",
+    "url": "https://github.com/hideokamoto"
+  },
+  "plugins": [
+    {
+      "name": "kotodayori",
+      "source": "./",
+      "description": "Skills for building Stripe and other webhook handlers with Kotodayori (kotodayori-webhooks) and for scaffolding projects with the create-kotodayori CLI (create-kotodayori).",
+      "category": "development",
+      "tags": ["webhook", "stripe", "typescript", "scaffold"]
+    }
+  ]
+}
