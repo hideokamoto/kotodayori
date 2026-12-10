@@ -1,5 +1,11 @@
 # create-kotodayori
 
+## 1.2.6
+
+### Patch Changes
+
+- bb3cdbf: The bundled `kotodayori-webhooks` agent skill now documents installing it as a Claude Code plugin (`claude plugin marketplace add hideokamoto/kotodayori`).
+
 ## 1.2.5
 
 ### Patch Changes
