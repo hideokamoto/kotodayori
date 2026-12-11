@@ -14,7 +14,7 @@
     "@kotodayori/hono": "workspace:*",
     "@kotodayori/stripe": "workspace:*",
     "hono": "^4.13.17",
-    "stripe": "^23.0.0"
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
