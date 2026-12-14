@@ -873,6 +873,172 @@ export async function handleWebhook<TEvent extends WebhookEvent = WebhookEvent, 
   }
 }
 
+/**
+ * Result of {@link IdempotencyStore.acquire}. Only `acquired` carries the token that
+ * `complete` and `release` must present.
+ */
+export type AcquireResult =
+  | { status: 'acquired'; token: string }
+  | { status: 'in_progress' }
+  | { status: 'completed' };
+
+/**
+ * Storage for {@link idempotency}. Expiry is decided by comparing the stored time with
+ * `now`, not by the backend's own eviction, which may lag.
+ */
+export interface IdempotencyStore {
+  /**
+   * If the key is absent or its record has expired, writes an in-progress record and returns
+   * `acquired`. The check and the write must be one atomic operation.
+   */
+  acquire(key: string, opts: { inProgressTtlMs: number; now: number }): Promise<AcquireResult>;
+  /** Marks the in-progress record whose token matches as completed, expiring `ttlMs` after `now`. */
+  complete(key: string, token: string, opts: { ttlMs: number; now: number }): Promise<void>;
+  /** Deletes the in-progress record whose token matches (the handler failed). */
+  release(key: string, token: string): Promise<void>;
+}
+
+/** Returns the idempotency key for an event. `undefined` or `''` skips deduplication. */
+export type IdempotencyKeyFn<T extends WebhookEvent, TContext = unknown> = (
+  event: T,
+  ...context: ContextArgs<TContext>
+) => string | undefined;
+
+export interface IdempotencyOptions<T extends WebhookEvent, TContext = unknown> {
+  /** Where records are kept. Supplied by the caller. */
+  store: IdempotencyStore;
+  /** Defaults to `(event) => event.id` */
+  key?: IdempotencyKeyFn<T, TContext>;
+  /** How long a completed record is kept, in milliseconds */
+  ttlMs: number;
+  /** How long an in-progress record is honoured, in milliseconds */
+  inProgressTtlMs: number;
+  /** Defaults to `consoleLogger` */
+  logger?: Logger;
+  /** Current time in milliseconds. Defaults to `Date.now`. */
+  now?: () => number;
+}
+
+/**
+ * Thrown when the same key is already being processed. HTTP adapters answer 500,
+ * so the sender retries later.
+ */
+export class IdempotencyInProgressError extends Error {
+  readonly key: string;
+
+  constructor(key: string) {
+    super(`Webhook event with idempotency key "${key}" is already being processed`);
+    this.name = 'IdempotencyInProgressError';
+    this.key = key;
+  }
+}
+
+function logSafely(logger: Logger, message: string, error: unknown): void {
+  try {
+    logger.error(message, error);
+  } catch {
+    // Logger failures must not change the dispatch outcome.
+  }
+}
+
+/**
+ * Middleware that runs the rest of the chain at most once per key. Register it with
+ * `router.use()` on the outermost router.
+ *
+ * - First delivery: acquire, run, complete.
+ * - Handler throws: release, then rethrow so the sender retries.
+ * - Completed duplicate: skip.
+ * - In-progress duplicate: throw {@link IdempotencyInProgressError}.
+ * - `acquire` fails: throw. `complete` / `release` fail: log only.
+ * - No key: warn and run without deduplication.
+ */
+export function idempotency<T extends WebhookEvent, TContext = unknown>(
+  options: IdempotencyOptions<T, TContext>
+): Middleware<T, TContext> {
+  const {
+    store,
+    key: getKey = (event: T) => event.id,
+    ttlMs,
+    inProgressTtlMs,
+    logger = consoleLogger,
+    now = Date.now,
+  } = options;
+
+  return async (event, next, ...context) => {
+    const key = getKey(event, ...context);
+    if (!key) {
+      logger.warn(`idempotency: no key for event "${event.type}" (id: ${event.id}); duplicates are not skipped`);
+      await next();
+      return;
+    }
+
+    const acquired = await store.acquire(key, { inProgressTtlMs, now: now() });
+    switch (acquired.status) {
+      case 'completed':
+        return;
+      case 'in_progress':
+        throw new IdempotencyInProgressError(key);
+      case 'acquired':
+        break;
+      default: {
+        const _exhaustive: never = acquired;
+        throw new Error(`Unknown acquire status: ${String(_exhaustive)}`);
+      }
+    }
+
+    try {
+      await next();
+    } catch (error) {
+      try {
+        await store.release(key, acquired.token);
+      } catch (releaseError) {
+        logSafely(logger, `idempotency: failed to release key "${key}"`, releaseError);
+      }
+      throw error;
+    }
+
+    try {
+      await store.complete(key, acquired.token, { ttlMs, now: now() });
+    } catch (completeError) {
+      logSafely(logger, `idempotency: failed to complete key "${key}"`, completeError);
+    }
+  };
+}
+
+/**
+ * In-memory {@link IdempotencyStore} for tests. Records live in one process only,
+ * so do not use it in production.
+ */
+export function createInMemoryIdempotencyStore(): IdempotencyStore {
+  type Entry = { state: 'in_progress'; token: string; expiresAt: number } | { state: 'completed'; expiresAt: number };
+  const entries = new Map<string, Entry>();
+  let lastToken = 0;
+
+  return {
+    async acquire(key, { inProgressTtlMs, now }) {
+      const entry = entries.get(key);
+      if (entry && now < entry.expiresAt) {
+        return { status: entry.state };
+      }
+      const token = String(++lastToken);
+      entries.set(key, { state: 'in_progress', token, expiresAt: now + inProgressTtlMs });
+      return { status: 'acquired', token };
+    },
+    async complete(key, token, { ttlMs, now }) {
+      const entry = entries.get(key);
+      if (entry?.state === 'in_progress' && entry.token === token) {
+        entries.set(key, { state: 'completed', expiresAt: now + ttlMs });
+      }
+    },
+    async release(key, token) {
+      const entry = entries.get(key);
+      if (entry?.state === 'in_progress' && entry.token === token) {
+        entries.delete(key);
+      }
+    },
+  };
+}
+
 const hmacEncoder = new TextEncoder();
 
 function hmacBytes(data: string | Uint8Array): Uint8Array<ArrayBuffer> {
