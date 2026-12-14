@@ -1,48 +1,48 @@
-# リリースガイド
+# Release Guide
 
-Kotodayori のモノレポは **Changesets** を使った自動リリースフローを採用しています。
+The Kotodayori monorepo uses an automated release flow built on **Changesets**.
 
-## リリースフロー概要
+## Release Flow Overview
 
 ```
-開発
+Development
   ↓
-pnpm changeset で変更内容を記述（.changeset/*.md を PR に含める）
+Describe your changes with pnpm changeset (include .changeset/*.md in the PR)
   ↓
-PR を main に merge
+Merge the PR into main
   ↓
-CircleCI (npm-monorepo.yaml) が一直線に自動実行:
-  changeset version（版上げ＋CHANGELOG）
-    → main へコミット & push（[skip ci]）
-    → changeset publish（npm 公開・OIDC）
-    → タグ push
+CircleCI (npm-monorepo.yaml) runs the following automatically, in a single pass:
+  changeset version (version bump + CHANGELOG)
+    → commit & push to main ([skip ci])
+    → changeset publish (publish to npm, OIDC)
+    → push tags
 ```
 
-> リリース用の CI 設定は別リポジトリ [`hideokamoto/circleci-configurations`](https://github.com/hideokamoto/circleci-configurations) の
-> `workflows/publish/npm-monorepo.yaml` にあり、[複数 Config File 機能](https://circleci.com/docs/guides/orchestrate/set-up-multiple-configuration-files-for-a-project/)で
-> このリポジトリに紐づけています。**version 上げも publish も CircleCI に統一**しており、GitHub Actions（`changesets/action`）や「Version Packages」PR は使いません。
-> npm 公開は **OIDC Trusted Publishing** で行うため、長期の npm トークンは不要です。
-> なお CI が**版上げコミットを main に直接 push** するため、main をブランチ保護する場合は bot/トークンに保護バイパスを許可してください。
+> The CI configuration for releases lives in a separate repository, [`hideokamoto/circleci-configurations`](https://github.com/hideokamoto/circleci-configurations),
+> at `workflows/publish/npm-monorepo.yaml`, and is linked to this repository through the [multiple config files feature](https://circleci.com/docs/guides/orchestrate/set-up-multiple-configuration-files-for-a-project/).
+> **Both the version bump and the publish are handled by CircleCI**; we use neither GitHub Actions (`changesets/action`) nor a "Version Packages" PR.
+> npm publishing uses **OIDC Trusted Publishing**, so no long-lived npm token is needed.
+> Because CI **pushes the version bump commit directly to main**, if you enable branch protection on main, allow the bot/token to bypass the protection.
 
 ---
 
-## ステップバイステップ
+## Step by Step
 
-### 1. PR 作成時
+### 1. When creating a PR
 
-変更をコードに加えた後、以下を実行します：
+After making your code changes, run:
 
 ```bash
 pnpm changeset
 ```
 
-対話形式で以下を指定します：
+You will be prompted interactively for the following:
 
-- **どのパッケージが変更されたか** - パッケージを選択（複数選択可能）
-- **バージョン種別** - `patch`, `minor`, `major` から選択
-- **変更内容の説明** - CHANGELOG に記載される内容
+- **Which packages changed** - select packages (multiple selection is allowed)
+- **Version bump type** - choose from `patch`, `minor`, `major`
+- **Description of the change** - the text that goes into the CHANGELOG
 
-すると `.changeset/*.md` ファイルが生成されます。例：
+This generates a `.changeset/*.md` file. Example:
 
 ```markdown
 # .changeset/pink-dogs-look.md
@@ -55,7 +55,7 @@ pnpm changeset
 Added support for custom error handlers in event routing
 ```
 
-このファイルも一緒に `git add` して PR に含めてください。
+Run `git add` on this file as well and include it in the PR.
 
 ```bash
 git add .
@@ -63,102 +63,102 @@ git commit -m "feat: add custom error handlers"
 git push
 ```
 
-### 2. main へのマージ後（自動・一直線）
+### 2. After merging into main (automatic, single pass)
 
-`.changeset/*.md` を含む PR を main に merge すると、CircleCI の `npm-monorepo.yaml` が自動的に以下を順に実行します（**人手の確認 PR は挟みません**）：
+When a PR containing `.changeset/*.md` is merged into main, CircleCI's `npm-monorepo.yaml` automatically runs the following in order (**no manual review PR is involved**):
 
-1. **未消化 changeset の判定** - `.changeset/*.md`（README 以外）が無ければ `step halt` で即終了
-2. **`changeset version` の実行** - `package.json` の版を上げ、`CHANGELOG.md` を生成し、取り込んだ `.changeset/*.md` を削除
-3. **main へコミット & push** - `chore: release version packages [skip ci]`（`[skip ci]` でこの push 由来の再実行を抑止）
-4. **`changeset publish`** - ビルドして未公開バージョンを npm に公開（OIDC Trusted Publishing）
-5. **タグ push** - 生成された各パッケージの Git タグを origin へ反映
+1. **Check for unconsumed changesets** - if there are no `.changeset/*.md` files (other than README), it exits immediately with `step halt`
+2. **Run `changeset version`** - bumps the versions in `package.json`, generates `CHANGELOG.md`, and deletes the consumed `.changeset/*.md` files
+3. **Commit & push to main** - `chore: release version packages [skip ci]` (`[skip ci]` prevents this push from triggering another run)
+4. **`changeset publish`** - builds and publishes unpublished versions to npm (OIDC Trusted Publishing)
+5. **Push tags** - pushes the Git tags generated for each package to origin
 
-> **二重実行されない理由**: 手順 3 の push は `[skip ci]` 付き。仮に効かず再実行されても、その時点では changeset が消費済みのため手順 1 で halt します。`changeset publish` も未公開分しか出さないので二重公開しません。
+> **Why it does not run twice**: The push in step 3 carries `[skip ci]`. Even if that failed to take effect and the pipeline ran again, the changesets would already be consumed, so it would halt at step 1. `changeset publish` also only publishes versions that are not yet published, so there is no double publishing.
 
-> **公開が途中で失敗したら**: 手順 3（push）成功後に 4（publish）が失敗した場合、main は版上げ済みだが npm 未公開の状態になります。復旧は手動で `pnpm changeset:publish` を再実行してください（changeset ファイルが無くても package.json と npm を比較して未公開分を公開します。二重公開なし）。
+> **If publishing fails midway**: If step 4 (publish) fails after step 3 (push) succeeded, main will have the version bump but npm will not have the release. To recover, manually re-run `pnpm changeset:publish` (even without changeset files, it compares `package.json` against npm and publishes whatever is missing, with no double publishing).
 
 ---
 
-## ローカルでの手動リリース
+## Manual Release from Local
 
-CI 環境以外でリリースしたい場合（テスト目的など）：
+If you want to release from outside the CI environment (for testing, etc.):
 
-### バージョン更新とビルド
+### Version Bump and Build
 
 ```bash
-# package.json とCHANGELOG.md を更新
+# Update package.json and CHANGELOG.md
 pnpm changeset:version
 
-# 確認して commit
+# Review and commit
 git diff
 git add .
 git commit -m "chore: version packages"
 ```
 
-### NPM への Publish
+### Publishing to npm
 
 ```bash
-# ビルド → publish
+# Build → publish
 pnpm changeset:publish
 ```
 
-**注意**: ローカルから publish する場合、npm の認証が必要です。
+**Note**: Publishing from your local machine requires npm authentication.
 
 ```bash
 npm adduser
-# または
+# or
 npm login
 ```
 
 ---
 
-## 必要な設定（CircleCI）
+## Required Configuration (CircleCI)
 
-npm 公開は **OIDC Trusted Publishing** を使うため、**長期の npm トークンは不要**です。代わりに以下を設定します。
+npm publishing uses **OIDC Trusted Publishing**, so **no long-lived npm token is needed**. Configure the following instead.
 
-### 1. npmjs.com 側：Trusted Publisher 登録（必須）
+### 1. npmjs.com side: register a Trusted Publisher (required)
 
-公開する **各パッケージ**ごとに、npmjs.com → 該当パッケージ → Settings → Trusted Publisher → CircleCI を登録します
-（`@kotodayori/core` など全 8 パッケージ分）。設定項目の詳細は
-[`circleci-configurations` の publish README](https://github.com/hideokamoto/circleci-configurations/blob/main/workflows/publish/README.md) を参照してください。
+For **each package** you publish, register CircleCI under npmjs.com → the package → Settings → Trusted Publisher
+(all 8 packages, including `@kotodayori/core`). For details on the settings, see
+the [publish README in `circleci-configurations`](https://github.com/hideokamoto/circleci-configurations/blob/main/workflows/publish/README.md).
 
-### 2. CircleCI 側：Context
+### 2. CircleCI side: Contexts
 
-| Context 名 | 用途 |
+| Context name | Purpose |
 |-----------|------|
-| `npm-publish-guard` | release ジョブの実行を承認済みブランチ/ユーザーに限定（restricted context。npm トークンは入れない） |
-| `github` | `gh` CLI 認証。**版上げコミットの main への push** と **publish 後のタグ push** に使う GitHub トークン（`contents:write` が必要。main をブランチ保護する場合は保護バイパスも） |
+| `npm-publish-guard` | Restricts the release job to approved branches/users (a restricted context; do not put an npm token in it) |
+| `github` | `gh` CLI authentication. The GitHub token used to **push the version bump commit to main** and to **push tags after publishing** (requires `contents:write`; also needs a protection bypass if main is branch-protected) |
 
-### 3. CircleCI 側：Config File 紐づけ
+### 3. CircleCI side: linking the config file
 
-[複数 Config File 機能](https://circleci.com/docs/guides/orchestrate/set-up-multiple-configuration-files-for-a-project/)で、`circleci-configurations` の以下ファイルをこのプロジェクトに紐づけます。
+Use the [multiple config files feature](https://circleci.com/docs/guides/orchestrate/set-up-multiple-configuration-files-for-a-project/) to link the following file from `circleci-configurations` to this project.
 
-- `workflows/publish/npm-monorepo.yaml`（version → publish を一括実行する単一ファイル）
+- `workflows/publish/npm-monorepo.yaml` (a single file that runs version → publish together)
 
-### 4. main のブランチ保護（注意）
+### 4. Branch protection on main (caution)
 
-CI が版上げコミットを main に直接 push します。main を保護している場合は、CircleCI が使う bot/トークンに **保護バイパス**を許可してください（許可しないと手順 3 の push で失敗します）。
+CI pushes the version bump commit directly to main. If main is protected, allow the bot/token used by CircleCI to **bypass protection** (otherwise the push in step 3 will fail).
 
 ---
 
-## トラブルシューティング
+## Troubleshooting
 
-### リリースが走らない / 何も公開されない
+### The release does not run / nothing is published
 
-- `.changeset/*.md`（README 以外）が main に commit されているか確認（無いと `step halt` で即終了します）
-- CircleCI の `release` ジョブ実行ログを確認
-- 版上げコミットの push で失敗する場合は、`github` Context のトークン権限（`contents:write`）と main のブランチ保護バイパスを確認
+- Check that `.changeset/*.md` files (other than README) are committed to main (without them it exits immediately with `step halt`)
+- Check the execution log of the CircleCI `release` job
+- If pushing the version bump commit fails, check the token permissions (`contents:write`) of the `github` Context and the branch protection bypass on main
 
-### Publish が失敗する
+### Publish fails
 
-- npmjs.com で対象パッケージに **Trusted Publisher（CircleCI）** が登録されているか確認
-- `NODE_AUTH_TOKEN` / `NPM_TOKEN` や `.npmrc` の `_authToken` が残っていないか確認（残っていると OIDC 交換がスキップされ `ENEEDAUTH` / `E404` になる）
-- Node 22.14 以上・npm 11.5.1 以上か確認（OIDC の必須要件）
-- `pnpm build` が通っているか確認
+- Check on npmjs.com that a **Trusted Publisher (CircleCI)** is registered for the package
+- Check that no `NODE_AUTH_TOKEN` / `NPM_TOKEN` or `_authToken` in `.npmrc` is left over (if present, the OIDC exchange is skipped, resulting in `ENEEDAUTH` / `E404`)
+- Check that you are on Node 22.14 or later and npm 11.5.1 or later (required for OIDC)
+- Check that `pnpm build` succeeds
 
-### 特定のパッケージだけ publish したくない
+### Excluding specific packages from publishing
 
-`.changeset/config.json` の `ignore` 配列にパッケージ名を追加してください：
+Add the package name to the `ignore` array in `.changeset/config.json`:
 
 ```json
 {
@@ -168,9 +168,9 @@ CI が版上げコミットを main に直接 push します。main を保護し
 
 ---
 
-## 参考リンク
+## References
 
 - [Changesets - Getting Started](https://github.com/changesets/changesets/blob/main/docs/intro-to-changesets.md)
-- [リリース用 CircleCI 設定（circleci-configurations）](https://github.com/hideokamoto/circleci-configurations/tree/main/workflows/publish)
+- [CircleCI configuration for releases (circleci-configurations)](https://github.com/hideokamoto/circleci-configurations/tree/main/workflows/publish)
 - [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
 - [pnpm Monorepo](https://pnpm.io/workspaces)
