@@ -189,3 +189,26 @@ app.post('/webhooks/line', honoAdapter(splitLineEvents(router), {
 ## Choosing the event type
 
 The verifier decides which `type` the router sees, so build it from what the provider actually sends. If a provider puts the event name in a header and a sub-action in the body, combine both into the type you register handlers for. A handler registered for a type the verifier never produces is never called, and the request is still answered with `200`, so this mistake is silent. Test your verifier with a real (or realistic) delivery and check that the handler runs.
+
+## Skipping duplicate deliveries
+
+Providers retry failed deliveries, and a retry can arrive after the first attempt already succeeded. The `idempotency()` middleware from `@kotodayori/core` runs the handlers at most once per key. The default key is `event.id`, so **the verifier must put a value in `event.id` that stays the same when the provider resends the event**. A value generated per request, such as `crypto.randomUUID()`, never matches a previous delivery, and no duplicate is skipped. For providers that follow the Standard Webhooks specification, that value is the `webhook-id` header. For CircleCI, whether the body `id` stays the same across retries has not been verified.
+
+```typescript
+import { idempotency } from '@kotodayori/core';
+
+router.use(
+  idempotency({
+    store: myStore, // an IdempotencyStore you provide; see the @kotodayori/stripe README for a SQL example
+    ttlMs: 24 * 60 * 60 * 1000,
+    inProgressTtlMs: 60 * 1000,
+  })
+);
+```
+
+**LINE:** register the middleware on the inner `router` that `splitLineEvents` dispatches to, not on anything that sees the `line.callback` batch. The batch `id` above is `crypto.randomUUID()`, which changes on every request, while each inner event uses `webhookEventId` as its `id`. When one event in a batch fails, the request is answered with `500`. If the batch is delivered again, the events that already succeeded are skipped and only the failed ones run.
+
+**Fanout:** the middleware sees the result of the whole dispatch.
+
+- With `strategy: 'best-effort'`, a failing handler does not fail the dispatch, so the key is marked completed. A redelivery does not run the failed handler again. Choose best-effort only if losing that handler's work is acceptable.
+- With `all-or-nothing` (the default), one failing handler fails the dispatch, so the key is released and a redelivery runs every handler again, including those that already succeeded. Each handler must be safe to run twice.
