@@ -400,34 +400,32 @@ The default timestamp tolerance is 300 seconds (5 minutes). This prevents replay
 
 ### Replay Attack Prevention
 
-To prevent processing the same webhook event multiple times, implement idempotency tracking using the webhook event ID:
+The signature check above rejects a signed request whose timestamp is older than the tolerance (300 seconds by default; pass `{ tolerance }` as the third argument of `createStripeVerifier` to change it). This stops someone from replaying an old captured request. It does not stop the same event from being delivered twice: Stripe retries failed deliveries and may deliver an event more than once. Handle that with the idempotency middleware below.
+
+### Duplicate Deliveries (Idempotency)
+
+Register `idempotency()` from `@kotodayori/core` on the outermost router. It runs the handlers at most once per `event.id`:
 
 ```typescript
 import Stripe from 'stripe';
+import { idempotency } from '@kotodayori/core';
 import { StripeWebhookRouter, createStripeVerifier } from '@kotodayori/stripe';
 import { honoAdapter } from '@kotodayori/hono';
 import { Hono } from 'hono';
 
-// In-memory store for demonstration (use a database in production)
-const processedEventIds = new Set<string>();
-
 const stripe = new Stripe(process.env.STRIPE_API_KEY!);
 const router = new StripeWebhookRouter();
 
-// Add middleware to check for duplicate events
-router.use(async (event, next) => {
-  if (processedEventIds.has(event.id)) {
-    console.log('Duplicate event ignored:', event.id);
-    return;
-  }
-
-  processedEventIds.add(event.id);
-  await next();
-});
+router.use(
+  idempotency({
+    store: sqlStore, // an IdempotencyStore you provide (see below)
+    ttlMs: 3 * 24 * 60 * 60 * 1000, // keep completed keys while Stripe may still retry
+    inProgressTtlMs: 60 * 1000, // longer than your slowest handler
+  })
+);
 
 router.on('payment_intent.succeeded', async (event) => {
-  console.log('Processing payment:', event.data.object.id);
-  // Your business logic here
+  // Runs once per event.id
 });
 
 const app = new Hono();
@@ -439,34 +437,73 @@ app.post('/webhook', honoAdapter(router, {
 export default app;
 ```
 
-**Production Recommendation:**
-For production applications, store processed event IDs in a database with a TTL. This ensures idempotency even after application restarts:
+What the middleware does:
+
+| Situation | Result |
+| --- | --- |
+| First delivery succeeds | The key is marked completed. 200 |
+| A handler throws | The key is released and the error is rethrown. 500, so Stripe retries and the event runs again |
+| Duplicate of a completed event | Handlers are skipped. 200 |
+| Duplicate while the first is still running | `IdempotencyInProgressError`. 500, so Stripe retries later |
+| The store fails in `acquire` | The error is thrown. 500 |
+| The store fails in `complete` or `release` | Logged. The response follows the handler result |
+
+`ttlMs` and `inProgressTtlMs` are required because the right values depend on how long the sender retries. Stripe retries automatically for up to three days in live mode.
+
+**Writing a store:** `acquire` must check and write in one atomic operation. A "find, then create" pair lets two concurrent deliveries both run. `complete` and `release` must only touch the record whose `token` matches, so a slow first attempt cannot delete the record of a newer one. Expiry is decided by comparing the stored time with `now`. A PostgreSQL store (pseudocode with a node-postgres style `db.query`):
 
 ```typescript
-// Example using a database (pseudocode)
-router.use(async (event, next) => {
-  const exists = await db.eventLog.findUnique({
-    where: { id: event.id },
-  });
+import type { IdempotencyStore } from '@kotodayori/core';
 
-  if (exists) {
-    console.log('Duplicate event ignored:', event.id);
-    return;
-  }
-
-  // Record the event before processing
-  await db.eventLog.create({
-    data: { id: event.id, timestamp: new Date() },
-  });
-
-  try {
-    await next();
-  } catch (error) {
-    // If processing fails, you might want to mark it for retry
-    throw error;
-  }
-});
+// CREATE TABLE webhook_idempotency (
+//   idempotency_key TEXT PRIMARY KEY,
+//   status TEXT NOT NULL,       -- 'in_progress' | 'completed'
+//   token TEXT,
+//   expires_at BIGINT NOT NULL  -- epoch milliseconds
+// );
+const sqlStore: IdempotencyStore = {
+  async acquire(key, { inProgressTtlMs, now }) {
+    const token = crypto.randomUUID();
+    // An expired record no longer holds the key.
+    await db.query(
+      'DELETE FROM webhook_idempotency WHERE idempotency_key = $1 AND expires_at <= $2',
+      [key, now]
+    );
+    const inserted = await db.query(
+      `INSERT INTO webhook_idempotency (idempotency_key, status, token, expires_at)
+       VALUES ($1, 'in_progress', $2, $3)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [key, token, now + inProgressTtlMs]
+    );
+    if (inserted.rowCount === 1) {
+      return { status: 'acquired', token };
+    }
+    const { rows } = await db.query(
+      'SELECT status FROM webhook_idempotency WHERE idempotency_key = $1',
+      [key]
+    );
+    return { status: rows[0]?.status === 'completed' ? 'completed' : 'in_progress' };
+  },
+  async complete(key, token, { ttlMs, now }) {
+    await db.query(
+      `UPDATE webhook_idempotency SET status = 'completed', expires_at = $3
+       WHERE idempotency_key = $1 AND token = $2 AND status = 'in_progress'`,
+      [key, token, now + ttlMs]
+    );
+  },
+  async release(key, token) {
+    await db.query(
+      `DELETE FROM webhook_idempotency
+       WHERE idempotency_key = $1 AND token = $2 AND status = 'in_progress'`,
+      [key, token]
+    );
+  },
+};
 ```
+
+Whether Cloudflare D1 accepts the same `ON CONFLICT` syntax has not been verified. Do not use Cloudflare KV: it is eventually consistent and cannot provide the atomic check-and-write. `createInMemoryIdempotencyStore()` from `@kotodayori/core` is for tests only, because records do not leave the process.
+
+**Choosing the key:** the default key is `event.id`. If one store serves several webhook sources, add a prefix so IDs from different senders cannot collide: ``key: (event) => `stripe:${event.id}` ``. Stripe's documentation also notes that, rarely, separate Event objects are created for the same occurrence, and suggests using the `data.object` ID together with `event.type` for that case. That key also drops legitimate repeats such as several `customer.updated` events for one customer, so it is not the default. Pass it yourself only if it fits your handlers: ``key: (event) => `${event.type}:${(event.data.object as { id: string }).id}` ``.
 
 **Event ID Format:**
 Stripe event IDs use the "evt_" prefix followed by an alphanumeric string containing mixed upper and lowercase letters and digits (e.g., `evt_1NG8Du2eZvKYlo2CUI79vXWy`). Test-mode event IDs may appear with the "evt_test_" prefix. These IDs are guaranteed to be unique across all your Stripe events.

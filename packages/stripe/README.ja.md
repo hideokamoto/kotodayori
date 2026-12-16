@@ -395,34 +395,32 @@ const verifier = createStripeVerifier(
 
 ### リプレイ攻撃の防止
 
-同じ Webhook イベントを複数回処理しないようにするには、Webhook イベント ID を使ってべき等性のトラッキングを実装します。
+上の署名検証は、タイムスタンプが許容範囲（既定は 300 秒。変えるには `createStripeVerifier` の第 3 引数に `{ tolerance }` を渡す）より古い署名付きリクエストを拒否します。これは盗まれた古いリクエストの再送を防ぐものです。同じイベントが二度届くことは防ぎません。Stripe は配信に失敗すると再送し、同じイベントを複数回届けることがあります。これは次の冪等性ミドルウェアで扱います。
+
+### 重複配信の防止（冪等性）
+
+`@kotodayori/core` の `idempotency()` を一番外側のルーターに登録します。同じ `event.id` ではハンドラを多くても一度しか実行しません。
 
 ```typescript
 import Stripe from 'stripe';
+import { idempotency } from '@kotodayori/core';
 import { StripeWebhookRouter, createStripeVerifier } from '@kotodayori/stripe';
 import { honoAdapter } from '@kotodayori/hono';
 import { Hono } from 'hono';
 
-// デモ用のインメモリストア（本番ではデータベースを使用してください）
-const processedEventIds = new Set<string>();
-
 const stripe = new Stripe(process.env.STRIPE_API_KEY!);
 const router = new StripeWebhookRouter();
 
-// 重複イベントをチェックするミドルウェアを追加する
-router.use(async (event, next) => {
-  if (processedEventIds.has(event.id)) {
-    console.log('Duplicate event ignored:', event.id);
-    return;
-  }
-
-  processedEventIds.add(event.id);
-  await next();
-});
+router.use(
+  idempotency({
+    store: sqlStore, // 自分で用意する IdempotencyStore（後述）
+    ttlMs: 3 * 24 * 60 * 60 * 1000, // Stripe が再送しうる間は完了済みのキーを残す
+    inProgressTtlMs: 60 * 1000, // 最も遅いハンドラより長くする
+  })
+);
 
 router.on('payment_intent.succeeded', async (event) => {
-  console.log('Processing payment:', event.data.object.id);
-  // ここにビジネスロジックを記述する
+  // 同じ event.id では一度だけ実行される
 });
 
 const app = new Hono();
@@ -434,34 +432,73 @@ app.post('/webhook', honoAdapter(router, {
 export default app;
 ```
 
-**本番環境での推奨事項:**
-本番アプリケーションでは、処理済みのイベント ID を TTL 付きでデータベースに保存します。これにより、アプリケーションの再起動後でもべき等性が保証されます。
+ミドルウェアの動き:
+
+| 状況 | 結果 |
+| --- | --- |
+| 初めて届いて成功した | キーを完了にする。200 |
+| ハンドラが例外を投げた | キーを消して例外を投げ直す。500 なので Stripe が再送し、もう一度処理される |
+| 完了済みイベントの重複 | ハンドラを呼ばない。200 |
+| 一通目の処理中に届いた重複 | `IdempotencyInProgressError` を投げる。500 なので Stripe が後で再送する |
+| store の `acquire` が失敗した | 例外を投げる。500 |
+| store の `complete` または `release` が失敗した | logger に出す。応答はハンドラの結果に従う |
+
+`ttlMs` と `inProgressTtlMs` は必須です。正しい値は送信元が再送を続ける期間によって変わるためです。Stripe の自動再送は本番モードで最長 3 日です。
+
+**store の書き方:** `acquire` は確認と書き込みを一回の原子的な操作で行います。「探してから作る」の二段にすると、同時に届いた二通が両方とも処理されます。`complete` と `release` は `token` が一致する記録だけを変えます。こうすると、遅れて失敗した一通目が、後から確保した二通目の記録を消しません。期限切れかどうかは、記録した時刻と `now` を比べて判定します。PostgreSQL の store の例（node-postgres 風の `db.query` を使った疑似コード）:
 
 ```typescript
-// データベースを使った例（疑似コード）
-router.use(async (event, next) => {
-  const exists = await db.eventLog.findUnique({
-    where: { id: event.id },
-  });
+import type { IdempotencyStore } from '@kotodayori/core';
 
-  if (exists) {
-    console.log('Duplicate event ignored:', event.id);
-    return;
-  }
-
-  // 処理前にイベントを記録する
-  await db.eventLog.create({
-    data: { id: event.id, timestamp: new Date() },
-  });
-
-  try {
-    await next();
-  } catch (error) {
-    // 処理が失敗した場合は、再試行用にマークすることを検討してください
-    throw error;
-  }
-});
+// CREATE TABLE webhook_idempotency (
+//   idempotency_key TEXT PRIMARY KEY,
+//   status TEXT NOT NULL,       -- 'in_progress' | 'completed'
+//   token TEXT,
+//   expires_at BIGINT NOT NULL  -- エポックからのミリ秒
+// );
+const sqlStore: IdempotencyStore = {
+  async acquire(key, { inProgressTtlMs, now }) {
+    const token = crypto.randomUUID();
+    // 期限切れの記録はキーを押さえていないので消す
+    await db.query(
+      'DELETE FROM webhook_idempotency WHERE idempotency_key = $1 AND expires_at <= $2',
+      [key, now]
+    );
+    const inserted = await db.query(
+      `INSERT INTO webhook_idempotency (idempotency_key, status, token, expires_at)
+       VALUES ($1, 'in_progress', $2, $3)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [key, token, now + inProgressTtlMs]
+    );
+    if (inserted.rowCount === 1) {
+      return { status: 'acquired', token };
+    }
+    const { rows } = await db.query(
+      'SELECT status FROM webhook_idempotency WHERE idempotency_key = $1',
+      [key]
+    );
+    return { status: rows[0]?.status === 'completed' ? 'completed' : 'in_progress' };
+  },
+  async complete(key, token, { ttlMs, now }) {
+    await db.query(
+      `UPDATE webhook_idempotency SET status = 'completed', expires_at = $3
+       WHERE idempotency_key = $1 AND token = $2 AND status = 'in_progress'`,
+      [key, token, now + ttlMs]
+    );
+  },
+  async release(key, token) {
+    await db.query(
+      `DELETE FROM webhook_idempotency
+       WHERE idempotency_key = $1 AND token = $2 AND status = 'in_progress'`,
+      [key, token]
+    );
+  },
+};
 ```
+
+Cloudflare D1 が同じ `ON CONFLICT` 構文を受け付けるかは未確認です。Cloudflare KV は結果整合で原子的な確認と書き込みができないため、使わないでください。`@kotodayori/core` の `createInMemoryIdempotencyStore()` は記録がプロセスの外に出ないため、テスト専用です。
+
+**キーの選び方:** 既定のキーは `event.id` です。一つの store を複数の送信元で共有するときは、ID が重ならないように接頭辞を付けます: ``key: (event) => `stripe:${event.id}` ``。Stripe のドキュメントは、まれに同じ出来事に対して別々の Event オブジェクトが作られることがあり、その場合は `data.object` の ID と `event.type` を使うよう書いています。このキーは、一人の顧客に対する複数の `customer.updated` のような正当な繰り返しも落とすので、既定にはしていません。ハンドラに合う場合だけ自分で渡してください: ``key: (event) => `${event.type}:${(event.data.object as { id: string }).id}` ``。
 
 **イベント ID の形式:**
 Stripe のイベント ID は、"evt_" プレフィックスに続いて、大文字・小文字の英字と数字が混在した英数字文字列が付きます（例: `evt_1NG8Du2eZvKYlo2CUI79vXWy`）。テストモードのイベント ID は "evt_test_" プレフィックスで表示されることがあります。これらの ID は、あなたのすべての Stripe イベントにわたって一意であることが保証されています。
