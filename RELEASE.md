@@ -153,7 +153,7 @@ CI pushes the version bump commit directly to main. If main is protected, allow 
 
 - Check on npmjs.com that a **Trusted Publisher (CircleCI)** is registered for the package
 - Check that no `NODE_AUTH_TOKEN` / `NPM_TOKEN` or `_authToken` in `.npmrc` is left over (if present, the OIDC exchange is skipped, resulting in `ENEEDAUTH` / `E404`)
-- Check that you are on Node 22.14 or later and npm 11.5.1 or later (required for OIDC)
+- Check that you are on Node 22.14 or later and npm 11.11.0 or later. npm Trusted Publishing needs npm 11.5.1 or later in general, but npm reads the CircleCI OIDC token only from [11.11.0](https://github.com/npm/cli/releases/tag/v11.11.0) on ([npm/cli#8925](https://github.com/npm/cli/pull/8925))
 - Check that `pnpm build` succeeds
 
 ### Excluding specific packages from publishing
