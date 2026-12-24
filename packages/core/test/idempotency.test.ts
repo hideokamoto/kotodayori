@@ -25,6 +25,8 @@ function deferred(): { promise: Promise<void>; resolve: () => void; reject: (err
     resolve = res;
     reject = rej;
   });
+  // A store with real I/O may start the handler after the gate rejects.
+  promise.catch(() => {});
   return { promise, resolve, reject };
 }
 
@@ -163,6 +165,33 @@ function describeIdempotencyStoreContract(name: string, createStore: () => Idemp
       await second;
       await router.dispatch(makeEvent());
       expect(handler).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not let a late success of an expired attempt complete the newer attempt', async () => {
+      const { router, clock } = setup(createStore());
+      const firstGate = deferred();
+      const secondGate = deferred();
+      const handler = vi
+        .fn()
+        .mockReturnValueOnce(firstGate.promise)
+        .mockReturnValueOnce(secondGate.promise)
+        .mockResolvedValue(undefined);
+      router.on('test.event', handler);
+
+      const first = router.dispatch(makeEvent());
+      clock.now = IN_PROGRESS_TTL_MS;
+      const second = router.dispatch(makeEvent());
+
+      firstGate.resolve();
+      await first;
+
+      await expect(router.dispatch(makeEvent())).rejects.toBeInstanceOf(IdempotencyInProgressError);
+
+      const failure = new Error('second attempt failed');
+      secondGate.reject(failure);
+      await expect(second).rejects.toBe(failure);
+      await router.dispatch(makeEvent());
+      expect(handler).toHaveBeenCalledTimes(3);
     });
   });
 }
