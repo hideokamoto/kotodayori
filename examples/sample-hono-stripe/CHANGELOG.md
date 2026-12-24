@@ -1,5 +1,12 @@
 # sample-hono-stripe
 
+## 0.1.14
+
+### Patch Changes
+
+- Updated dependencies [5859d19]
+  - @kotodayori/stripe@2.2.1
+
 ## 0.1.13
 
 ### Patch Changes
