@@ -459,18 +459,16 @@ import type { IdempotencyStore } from '@kotodayori/core';
 const sqlStore: IdempotencyStore = {
   async acquire(key, { inProgressTtlMs, now }) {
     const token = crypto.randomUUID();
-    // 期限切れの記録はキーを押さえていないので消す
-    await db.query(
-      'DELETE FROM webhook_idempotency WHERE idempotency_key = $1 AND expires_at <= $2',
-      [key, now]
-    );
-    const inserted = await db.query(
+    // キーが無ければ追加し、期限切れの記録なら上書きする。期限内の記録があれば何も書かない（rowCount は 0）
+    const written = await db.query(
       `INSERT INTO webhook_idempotency (idempotency_key, status, token, expires_at)
        VALUES ($1, 'in_progress', $2, $3)
-       ON CONFLICT (idempotency_key) DO NOTHING`,
-      [key, token, now + inProgressTtlMs]
+       ON CONFLICT (idempotency_key) DO UPDATE
+         SET status = EXCLUDED.status, token = EXCLUDED.token, expires_at = EXCLUDED.expires_at
+         WHERE webhook_idempotency.expires_at <= $4`,
+      [key, token, now + inProgressTtlMs, now]
     );
-    if (inserted.rowCount === 1) {
+    if (written.rowCount === 1) {
       return { status: 'acquired', token };
     }
     const { rows } = await db.query(
