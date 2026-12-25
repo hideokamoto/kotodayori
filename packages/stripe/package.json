@@ -1,6 +1,6 @@
 {
   "name": "@kotodayori/stripe",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Stripe-specific type definitions and utilities",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -31,10 +31,10 @@
   },
   "devDependencies": {
     "stripe": "^23.0.0",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "stripe": ">=23.0.0"

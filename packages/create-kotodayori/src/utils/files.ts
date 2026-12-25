@@ -98,7 +98,8 @@ export async function copyAgentSkill(
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
       `Agent skill template not found at ${skillSource}. ` +
-        `Run "node scripts/sync-skill.mjs" (or rebuild) to regenerate it. (${reason})`
+        `Run "node scripts/sync-skill.mjs" (or rebuild) to regenerate it. (${reason})`,
+      { cause: error }
     );
   }
 

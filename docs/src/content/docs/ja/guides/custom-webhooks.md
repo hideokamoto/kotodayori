@@ -189,3 +189,26 @@ app.post('/webhooks/line', honoAdapter(splitLineEvents(router), {
 ## イベントの種類の決め方
 
 ルーターが受け取る `type` は Verifier が決めます。プロバイダーが実際に送ってくる内容から組み立ててください。イベント名をヘッダーに、細かい動作をボディに入れるプロバイダーなら、両方を組み合わせて、ハンドラーを登録する型にします。Verifier が一度も作らない型にハンドラーを登録しても、そのハンドラーは呼ばれません。しかもリクエストには `200` が返るので、この誤りは表に出ません。実際の（または実際に近い）配信で Verifier を試し、ハンドラーが動くことを確かめてください。
+
+## 重複配信を落とす
+
+プロバイダーは配信に失敗すると再送します。一回目が成功した後に再送が届くこともあります。`@kotodayori/core` の `idempotency()` ミドルウェアは、同じキーではハンドラーを多くても一度しか実行しません。既定のキーは `event.id` です。そのため **Verifier は、プロバイダーが再送しても変わらない値を `event.id` に入れる必要があります**。`crypto.randomUUID()` のようにリクエストごとに作る値は前の配信と一致しないので、重複は一件も落ちません。Standard Webhooks の仕様に従うプロバイダーなら、その値は `webhook-id` ヘッダーです。CircleCI の本文の `id` が再送で変わらないかは未確認です。
+
+```typescript
+import { idempotency } from '@kotodayori/core';
+
+router.use(
+  idempotency({
+    store: myStore, // 自分で用意する IdempotencyStore。SQL の例は @kotodayori/stripe の README を参照
+    ttlMs: 24 * 60 * 60 * 1000,
+    inProgressTtlMs: 60 * 1000,
+  })
+);
+```
+
+**LINE:** ミドルウェアは `splitLineEvents` が dispatch する内側の `router` に登録し、`line.callback` の束を受け取る側には付けません。上の束の `id` は `crypto.randomUUID()` でリクエストごとに変わりますが、内側の各イベントは `webhookEventId` を `id` にしています。束の中の一件が失敗するとリクエストには `500` が返ります。束が再び配信されたときは、成功済みのイベントは飛ばされ、失敗したものだけが処理されます。
+
+**fanout:** ミドルウェアが見るのは dispatch 全体の結果です。
+
+- `strategy: 'best-effort'` では、ハンドラーが失敗しても dispatch は成功するので、キーは完了になります。再送されても失敗したハンドラーはもう走りません。そのハンドラーの処理が失われてもよい場合だけ best-effort を選んでください。
+- `all-or-nothing`（既定）では、一つでも失敗すると dispatch が失敗するので、キーは消え、再送で成功済みのものも含めて全部のハンドラーが走り直します。各ハンドラーは二度走っても困らない作りにしてください。
