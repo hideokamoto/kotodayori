@@ -1,6 +1,6 @@
 {
   "name": "sample-hono-stripe",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,8 +17,8 @@
     "stripe": "^23.2.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "tsup": "^8.5.1",
+    "@types/node": "^26.6.11",
+    "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }

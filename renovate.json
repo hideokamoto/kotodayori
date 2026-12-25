@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>hideokamoto/renovate-config"],
+  "packageRules": [
+    {
+      "description": "StripeEventMap is derived from Stripe.Event, so stripe updates stay isolated for manual type compatibility review.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["stripe"],
+      "groupName": "stripe",
+      "automerge": false
+    },
+    {
+      "description": "Group runtime dependency minor and patch updates while keeping them manual because they can trigger semantic-release publishes.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchPackageNames": ["!stripe"],
+      "groupName": "production dependencies",
+      "automerge": false
+    },
+    {
+      "description": "Group development dependency updates to keep routine maintenance in one pull request.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "groupName": "development dependencies"
+    },
+    {
+      "description": "The standalone StackBlitz demo depends on published packages, so keep its updates grouped separately.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["examples/stackblitz-demo/**"],
+      "groupName": "stackblitz demo dependencies"
+    },
+    {
+      "description": "The standalone custom webhooks demo depends on published packages, so keep its updates grouped separately.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["examples/custom-webhooks-demo/**"],
+      "groupName": "custom webhooks demo dependencies"
+    }
+  ]
+}
