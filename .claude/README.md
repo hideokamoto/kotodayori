@@ -1,44 +1,44 @@
 # Claude Code Settings
 
-このディレクトリには、Claude Code on the webでの動作を制御する設定ファイルが含まれています。
+This directory contains the configuration files that control behavior in Claude Code on the web.
 
-## 📋 ファイル構成
+## 📋 File Structure
 
-- `settings.json` - プロジェクト共通の設定（Git管理対象）
-- `settings.local.json` - 個人用の設定（Gitignore対象）
-- `settings.local.json.template` - ローカル設定のテンプレート
+- `settings.json` - Project-wide settings (tracked in Git)
+- `settings.local.json` - Personal settings (Gitignored)
+- `settings.local.json.template` - Template for local settings
 
-## 🎯 現在の設定内容
+## 🎯 Current Configuration
 
 ### SessionStart Hook
-セッション開始時に以下を実行：
-- pnpm installで依存関係をインストール
+Runs the following at the start of a session:
+- Installs dependencies with pnpm install
 
 ### PreToolUse Hook (Bash)
-`git commit`コマンド実行前に以下を自動実行：
+Automatically runs the following before a `git commit` command is executed:
 1. **Lint** - `pnpm lint`
 2. **Typecheck** - `pnpm typecheck`
 3. **Test** - `pnpm test`
 
-これにより、Claude Codeがgit commitを実行する前に必ずチェックが実行され、コミット前の抜け漏れを防ぎます。チェックが失敗した場合、コミットは実行されません。
+This ensures the checks always run before Claude Code executes git commit, preventing anything from slipping through into a commit. If a check fails, the commit is not executed.
 
-## 🔧 カスタマイズ方法
+## 🔧 Customization
 
-個人的な設定を追加したい場合：
+To add your own personal settings:
 
 ```bash
 cp settings.local.json.template settings.local.json
 ```
 
-`settings.local.json`を編集して、独自のhooksを追加できます。
+Edit `settings.local.json` to add your own hooks.
 
-## 📚 参考リンク
+## 📚 References
 
 - [Claude Code Hooks Documentation](https://code.claude.com/docs/en/hooks-guide)
 - [Settings.json Schema](https://json.schemastore.org/claude-code-settings.json)
 
-## ⚠️ 注意事項
+## ⚠️ Notes
 
-- `settings.json` はチーム全体で共有される設定です
-- `settings.local.json` は個人用設定で、Gitには含まれません
-- Hooks内のコマンドは同期的に実行されます（長時間かかるコマンドは避けてください）
+- `settings.json` is shared across the whole team
+- `settings.local.json` is for personal settings and is not included in Git
+- Commands in hooks run synchronously (avoid long-running commands)
