@@ -18,7 +18,7 @@ if (!process.env.STRIPE_WEBHOOK_SECRET) {
 
 // Initialize Stripe
 const stripe = new Stripe(process.env.STRIPE_API_KEY, {
-  apiVersion: '2026-09-30.endive',
+  apiVersion: '2026-12-16.endive',
 });
 
 // Create webhook router
