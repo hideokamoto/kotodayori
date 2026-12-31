@@ -477,7 +477,7 @@ router.on('customer.subscription.created', async (event) => {
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 22.x, 24.x, or 26.x and later
 - TypeScript >= 5.3
 - Express >= 4.17.0
 

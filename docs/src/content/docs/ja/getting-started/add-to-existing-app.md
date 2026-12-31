@@ -9,7 +9,7 @@ description: 既存の Hono・Express・Lambda アプリに Kotodayori を組み
 
 ## 前提条件
 
-- **Node.js** >= 18
+- **Node.js** 22.x、24.x、または 26.x 以降
 - サポート対象フレームワーク（Hono・Express・Lambda）を使った既存アプリ
 
 ## 1. パッケージをインストールする

@@ -578,7 +578,7 @@ router.on('payment.succeeded', async (event) => {
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 22.x, 24.x, or 26.x and later
 - TypeScript >= 5.3
 - Zod >= 4.0.0
 

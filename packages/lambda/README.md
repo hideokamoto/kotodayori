@@ -185,7 +185,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: index.handler
-      Runtime: nodejs18.x
+      Runtime: nodejs24.x
       Environment:
         Variables:
           STRIPE_API_KEY: !Ref StripeApiKey
@@ -221,7 +221,7 @@ service: stripe-webhooks
 
 provider:
   name: aws
-  runtime: nodejs18.x
+  runtime: nodejs24.x
   environment:
     STRIPE_API_KEY: ${env:STRIPE_API_KEY}
     STRIPE_WEBHOOK_SECRET: ${env:STRIPE_WEBHOOK_SECRET}
@@ -249,7 +249,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 
 const webhookFn = new lambda.Function(this, 'WebhookHandler', {
-  runtime: lambda.Runtime.NODEJS_18_X,
+  runtime: lambda.Runtime.NODEJS_24_X,
   handler: 'index.handler',
   code: lambda.Code.fromAsset('dist'),
   environment: {
@@ -277,7 +277,7 @@ export const handler = lambdaAdapter(router, { verifier });
 # Create function
 aws lambda create-function \
   --function-name stripe-webhook-handler \
-  --runtime nodejs18.x \
+  --runtime nodejs24.x \
   --handler index.handler \
   --zip-file fileb://function.zip \
   --role arn:aws:iam::ACCOUNT:role/lambda-role
@@ -520,9 +520,9 @@ router.on('payment_intent.succeeded', async (event) => {
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 22.x, 24.x, or 26.x and later
 - TypeScript >= 5.3
-- AWS Lambda runtime compatible with Node.js 18+
+- AWS Lambda Node.js runtime `nodejs22.x` or later
 
 ## Related Packages
 

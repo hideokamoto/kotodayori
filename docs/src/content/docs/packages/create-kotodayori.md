@@ -43,7 +43,7 @@ Behavior:
 
 ## Requirements
 
-- Node.js `>=20.19.0` (the package's `engines` field; required by the `cac` 7 argument parser)
+- Node.js `^22.0.0 || ^24.0.0 || >=26.0.0` (the package's `engines` field)
 - pnpm, npm, yarn, or bun. The CLI only runs `<pm> install`.
 
 ## Supported frameworks

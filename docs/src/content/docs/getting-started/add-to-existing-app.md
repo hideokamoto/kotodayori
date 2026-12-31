@@ -9,7 +9,7 @@ If you're starting from scratch, the [Quick Start](/getting-started/quick-start/
 
 ## Prerequisites
 
-- **Node.js** >= 18
+- **Node.js** 22.x, 24.x, or 26.x and later
 - An existing app using a supported framework (Hono, Express, or Lambda)
 
 ## 1. Install the packages

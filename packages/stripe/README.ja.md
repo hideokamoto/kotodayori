@@ -554,7 +554,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## 動作要件
 
-- Node.js >= 18
+- Node.js 22.x、24.x、または 26.x 以降
 - TypeScript >= 5.3
 - Stripe SDK >= 23.0.0
 

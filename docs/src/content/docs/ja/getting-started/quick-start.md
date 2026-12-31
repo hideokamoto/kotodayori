@@ -11,7 +11,7 @@ description: create-kotodayori でゼロから新規 Kotodayori プロジェク�
 
 ## 前提条件
 
-- **Node.js** >= 20.19.0
+- **Node.js** 22.x、24.x、または 26.x 以降
 - **パッケージマネージャー**: pnpm・npm・yarn・bun のいずれか
 
 ## プロジェクトを生成する
