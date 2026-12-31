@@ -559,7 +559,7 @@ router.on('invalid.event.name', async (event) => {
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 22.x, 24.x, or 26.x and later
 - TypeScript >= 5.3
 - Stripe SDK >= 23.0.0
 

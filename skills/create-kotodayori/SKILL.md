@@ -9,7 +9,7 @@ description: >
   --no-skill), or wants to run the generated project against the Stripe CLI.
   For adding Kotodayori to an existing app or editing router code, use the
   kotodayori-webhooks skill instead.
-compatibility: Requires Node.js >=20.19.0, one of pnpm/npm/yarn/bun, and network access to the npm registry.
+compatibility: Requires Node.js ^22.0.0 || ^24.0.0 || >=26.0.0, one of pnpm/npm/yarn/bun, and network access to the npm registry.
 license: MIT
 metadata:
   author: kotodayori
@@ -22,7 +22,7 @@ metadata:
 
 ## Prerequisites
 
-- **Node.js >=20.19.0.** This is the `engines.node` range of the `create-kotodayori` package. Check with `node -v`.
+- **Node.js ^22.0.0 || ^24.0.0 || >=26.0.0.** This is the `engines.node` range of the `create-kotodayori` package. Check with `node -v`.
 - **A package manager**: `pnpm`, `npm`, `yarn`, or `bun`. The CLI runs `<pm> install` with the one you pass as `--pm`, and nothing else.
 - **Network access** to the npm registry. `npx` downloads the CLI, and `<pm> install` downloads the project's dependencies.
 

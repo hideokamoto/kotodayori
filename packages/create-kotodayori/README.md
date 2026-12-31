@@ -153,7 +153,7 @@ Next steps:
 
 ## Requirements
 
-- Node.js >= 20.19.0 (the `engines` field of this package; required by the `cac` 7 argument parser)
+- Node.js 22.x, 24.x, or 26.x and later (the `engines` field of this package)
 - pnpm, npm, yarn, or bun (only `<pm> install` is run)
 
 ## License

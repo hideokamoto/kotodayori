@@ -11,7 +11,7 @@ This document provides comprehensive context for Claude Code and AI assistants w
 - Framework-agnostic core with adapters for popular platforms
 - First-class Stripe support with event types from the installed `stripe` package
 - Monorepo structure using pnpm workspaces
-- Node.js >= 22.23.4 for this repo. `create-kotodayori` accepts Node.js >= 20.19.0
+- Node.js >= 22.23.4 for this repo. `create-kotodayori` accepts Node.js `^22.0.0 || ^24.0.0 || >=26.0.0`
 
 ## Architecture
 

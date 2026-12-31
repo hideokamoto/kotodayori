@@ -43,7 +43,7 @@ npx create-kotodayori my-webhook-handler --fw=hono --pm=pnpm
 
 ## 動作要件
 
-- Node.js `>=20.19.0`（パッケージの `engines`。引数パーサー `cac` 7 の要件）
+- Node.js `^22.0.0 || ^24.0.0 || >=26.0.0`（パッケージの `engines`）
 - pnpm・npm・yarn・bun のいずれか。CLI が実行するのは `<pm> install` のみです。
 
 ## 対応フレームワーク

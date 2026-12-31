@@ -454,7 +454,7 @@ describe('EventBridge handler', () => {
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 22.x, 24.x, or 26.x and later
 - TypeScript >= 5.3
 - AWS SDK for JavaScript v3
 

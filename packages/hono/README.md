@@ -419,7 +419,7 @@ describe('Webhook handler', () => {
 
 ## Requirements
 
-- Node.js >= 18 (or Deno, Bun, Cloudflare Workers runtime)
+- Node.js 22.x, 24.x, or 26.x and later (or Deno, Bun, Cloudflare Workers runtime)
 - TypeScript >= 5.3
 - Hono >= 4.0.0
 

@@ -55,7 +55,7 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:3000>. Requires Node.js 20 or later (for the global `crypto`).
+Then open <http://localhost:3000>. Requires Node.js 22 or later.
 
 ## Using this in a real app
 

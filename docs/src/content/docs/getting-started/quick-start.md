@@ -11,7 +11,7 @@ To try Kotodayori before installing anything, open the [StackBlitz demo](https:/
 
 ## Prerequisites
 
-- **Node.js** >= 20.19.0
+- **Node.js** 22.x, 24.x, or 26.x and later
 - **Package manager**: pnpm, npm, yarn, or bun
 
 ## Scaffold a project
