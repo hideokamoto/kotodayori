@@ -1,5 +1,11 @@
 # create-kotodayori
 
+## 2.0.0
+
+### Major Changes
+
+- 4a3c2c6: Drop support for end-of-life Node.js versions. The CLI now requires Node.js `^22.0.0 || ^24.0.0 || >=26.0.0`, and generated projects target Node.js 22 (`tsup` target and `@types/node`). The Lambda and Docker examples in the templates use Node.js 24.
+
 ## 1.2.6
 
 ### Patch Changes
